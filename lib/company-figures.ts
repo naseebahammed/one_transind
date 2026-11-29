@@ -26,10 +26,6 @@ const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 export const listFigures = (companyId: number, section: FigureSection, year: number, branchId: number | null = null) =>
   q<Figure>(`SELECT EXTRACT(year FROM period)::int AS year, EXTRACT(month FROM period)::int - 1 AS month, line, value::float8 AS value FROM app.company_figures WHERE company_id=$1 AND section=$2 AND ${inYear("period", "$3")} AND branch_id IS NOT DISTINCT FROM $4`, [companyId, section, year, branchId]);
 
-/** Yearly expense total per company, for the company list. Summed across branches; ABS guards against any legacy negative row. */
-export const listExpenseTotals = () =>
-  q<{ company_id: number; year: number; value: number }>("SELECT company_id, EXTRACT(year FROM period)::int AS year, SUM(ABS(value))::float8 AS value FROM app.company_figures WHERE section='expenses' GROUP BY 1, 2");
-
 /** Monthly expense total of every company (summed across branches), for the finance page. */
 export const listExpenses = () =>
   q<{ company_id: number; year: number; month: number; value: number }>("SELECT company_id, EXTRACT(year FROM period)::int AS year, EXTRACT(month FROM period)::int - 1 AS month, SUM(ABS(value))::float8 AS value FROM app.company_figures WHERE section='expenses' GROUP BY 1, 2, 3");

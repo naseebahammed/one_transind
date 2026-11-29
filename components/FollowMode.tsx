@@ -219,11 +219,11 @@ export function FollowMode() {
         <div ref={navRef} style={{ position: "relative", display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {!requested && (
             <button type="button" className="btn" onClick={() => setPicking((open) => (open === "follow" ? null : "follow"))} aria-expanded={picking === "follow"}>
-              {picking === "follow" ? "Close" : "Follow someone"}
+              {picking === "follow" ? "Close" : `Follow someone${online.length ? ` · ${online.length} online` : ""}`}
             </button>
           )}
           <button type="button" className="btn" onClick={() => setPicking((open) => (open === "invite" ? null : "invite"))} aria-expanded={picking === "invite"}>
-            {picking === "invite" ? "Close" : "Invite followers"}
+            {picking === "invite" ? "Close" : `Invite followers${invitable.length ? ` · ${invitable.length}` : ""}`}
           </button>
 
           {picking === "follow" && !requested && (

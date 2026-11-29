@@ -1,5 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import type { BrandMonthPlan, BrandYearPlan } from "@/lib/brand-budget";
+
+export const BRAND_BUDGET_CACHE_TAG = "brand-budget";
 
 /** Replaces the whole year's brand plan, so brands dropped from the new file do not linger. */
 export async function saveBrandYearPlan(year: number, rows: BrandYearPlan[]) {
@@ -27,10 +30,18 @@ export async function saveBrandMonthPlan(year: number, rows: BrandMonthPlan[]) {
 
 export type BrandYearPlanRow = BrandYearPlan & { year: number };
 
-export const listBrandYearPlans = () =>
-  q<BrandYearPlanRow>(`SELECT year, brand, prior_actual::float8 AS "priorActual", forecast::float8 AS forecast, target::float8 AS target, cogs::float8 AS cogs, rebate::float8 AS rebate, secondary::float8 AS secondary, supplier::float8 AS supplier
+export async function listBrandYearPlans() {
+  "use cache";
+  cacheTag(BRAND_BUDGET_CACHE_TAG);
+  cacheLife("hours");
+  return q<BrandYearPlanRow>(`SELECT year, brand, prior_actual::float8 AS "priorActual", forecast::float8 AS forecast, target::float8 AS target, cogs::float8 AS cogs, rebate::float8 AS rebate, secondary::float8 AS secondary, supplier::float8 AS supplier
      FROM app.brand_plan_years ORDER BY year, target DESC`);
+}
 
 /** The monthly plan added up per brand and month, for one year. */
-export const listBrandMonthTotals = (year: number) =>
-  q<{ brand: string; month: number; amount: number }>(`SELECT brand, month, SUM(amount)::float8 AS amount FROM app.brand_plan_months WHERE year = $1 GROUP BY brand, month ORDER BY brand, month`, [year]);
+export async function listBrandMonthTotals(year: number) {
+  "use cache";
+  cacheTag(BRAND_BUDGET_CACHE_TAG);
+  cacheLife("hours");
+  return q<{ brand: string; month: number; amount: number }>(`SELECT brand, month, SUM(amount)::float8 AS amount FROM app.brand_plan_months WHERE year = $1 GROUP BY brand, month ORDER BY brand, month`, [year]);
+}

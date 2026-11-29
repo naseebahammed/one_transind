@@ -24,8 +24,6 @@ export async function listCompanies(query = "", sector = "") {
 
 export const getCompany = (id: number) => q1<Company>(`SELECT ${COLS} FROM app.companies WHERE id=$1`, [id]);
 
-export const listCompanyIds = () => q<{ id: number }>(`SELECT id FROM app.companies ORDER BY lower(name)`);
-
 export const getCompanyLogo = (id: number) => q1<{ logo: Buffer; logo_type: string }>("SELECT logo, logo_type FROM app.companies WHERE id=$1", [id]);
 
 export async function saveCompanyRecord(id: number, data: CompanyInput, logo: { buf: Buffer; type: string } | null): Promise<{ error?: string }> {

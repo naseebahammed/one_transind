@@ -84,7 +84,7 @@ export function Drill({ title, src, mode, rows, labels, path, levels, rootLabel,
             ? <div className="dr" key={r.key} title={tip} aria-disabled="true">{inner}</div>
             : <Link className="dr" key={r.key} title={tip} href={href([...path, r.key])}>{inner}</Link>;
         })}
-        {!list.length && <p className="empty">—</p>}
+        {!list.length && <p className="empty">{translate("No data for this period")}</p>}
       </div>
       {shown.length > list.length && <Link className="btn sm" href={href(path, true)} style={{ marginTop: 10, display: "inline-block" }}>{translate("Show all")} ({fmt(shown.length)})</Link>}
     </section>

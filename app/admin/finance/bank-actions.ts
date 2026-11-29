@@ -1,10 +1,10 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { readWorkbook, sheetsFromWorkbook, MAX_UPLOAD_BYTES } from "@/lib/company-template";
 import { addLog } from "@/lib/db";
 import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { parseBankPosition, pickBankPositionSheet } from "@/lib/bank-position";
-import { saveBankPosition } from "@/lib/bank-position-records";
+import { BANK_POSITION_CACHE_TAG, saveBankPosition } from "@/lib/bank-position-records";
 import { sanitizeUploadFileName } from "@/lib/upload-security";
 
 export type BankPositionUploadState = { error?: string; ok?: string };
@@ -30,6 +30,7 @@ export async function uploadBankPosition(_: BankPositionUploadState, f: FormData
         if (errors.length || !asOf) throw new Error(`${sanitizeUploadFileName(file.name)}: ${errors.slice(0, 5).join(" ")}${errors.length > 5 ? ` (and ${errors.length - 5} more)` : ""}`);
         const n = await saveBankPosition(asOf, rows);
         await addLog("Bank position uploaded", true, n);
+        updateTag(BANK_POSITION_CACHE_TAG);
         revalidatePath("/finance/banks"); revalidatePath("/admin/activity");
         return { ok: `Saved ${n} facility rows as of ${asOf}.` };
       } catch (e) {

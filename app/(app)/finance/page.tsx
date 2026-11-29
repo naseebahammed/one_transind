@@ -4,7 +4,7 @@ import { getSalesSectors } from "@/lib/sales-sectors";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getOverview } from "@/lib/data";
-import { fmt, MONTHS, money, sum } from "@/lib/format";
+import { fmt, MONTHS, MONTH_NAMES, money, sum } from "@/lib/format";
 import { MonthBars } from "@/components/admin/FinanceCharts";
 import { getCombinedReceivables, type CombinedReceivables } from "@/lib/receivables-rollup";
 import { keyFor, report, years, loadReports } from "@/lib/reports";
@@ -228,7 +228,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
         <CompanySelect companies={companies} value={selected?.id ?? "all"} base={link("/finance", { year, m })} allLabel={translate("All companies")} />
         <YearSelect years={[...new Set([...allYears, new Date().getFullYear()])].sort()} value={pickedYear ?? "all"} base={link("/finance", { company, m })} allLabel={translate("All years")} />
-        <MonthSelect value={pickedMonth ?? "all"} max={11} names={MONTHS} year={pickedYear} base={link("/finance", { company, year })} allLabel={translate("All months")} />
+        <MonthSelect value={pickedMonth ?? "all"} max={11} names={MONTH_NAMES} year={pickedYear} base={link("/finance", { company, year })} allLabel={translate("All months")} />
         <Link href="/finance/payables" className="btn" style={{ marginInlineStart: "auto", textDecoration: "none" }}>{translate("Payables →")}</Link>
         <Link href="/finance/pnl" className="btn primary" style={{ textDecoration: "none" }}>{translate("Monthly P&L by company →")}</Link>
       </div>
@@ -263,7 +263,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
               );
             })}</tbody>
           </table></div>
-          <p className="note" style={{ marginTop: 8 }}><Link href="/finance/pnl">{translate("Monthly P&L by company →")}</Link></p>
+          <p className="note" style={{ marginTop: 8 }}><Link href="/finance/pnl" className="btn" style={{ textDecoration: "none" }}>{translate("Monthly P&L by company →")}</Link></p>
         </Panel>
         <Suspense fallback={<PanelSkeleton span={6} height={200} />}>
           <ReceivablesAgingPanel arPromise={arPromise} language={language} />

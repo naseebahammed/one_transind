@@ -1,10 +1,10 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { readWorkbook, gridFromWorkbook, MAX_UPLOAD_BYTES } from "@/lib/company-template";
 import { addLog } from "@/lib/db";
 import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { parseSupplierAgeing } from "@/lib/supplier-ageing";
-import { saveSupplierAgeing } from "@/lib/supplier-ageing-records";
+import { saveSupplierAgeing, SUPPLIER_AGEING_CACHE_TAG } from "@/lib/supplier-ageing-records";
 import { sanitizeUploadFileName } from "@/lib/upload-security";
 
 export type SupplierAgeingUploadState = { error?: string; ok?: string };
@@ -30,6 +30,7 @@ export async function uploadSupplierAgeing(_: SupplierAgeingUploadState, f: Form
         if (errors.length) throw new Error(`${sanitizeUploadFileName(file.name)}: ${errors.slice(0, 5).join(" ")}${errors.length > 5 ? ` (and ${errors.length - 5} more)` : ""}`);
         const n = await saveSupplierAgeing(asOf, rows);
         await addLog("Supplier ageing uploaded", true, n);
+        updateTag(SUPPLIER_AGEING_CACHE_TAG);
         revalidatePath("/finance/payables"); revalidatePath("/admin/activity");
         return { ok: `Saved ${n} supplier accounts as of ${asOf}.` };
       } catch (e) {

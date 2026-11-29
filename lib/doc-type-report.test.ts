@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fillDocTypes, parseRange } from "./doc-type-report-helpers.ts";
+import { fillDocTypes, monthRange, parseRange } from "./doc-type-report-helpers.ts";
 
 const today = new Date(2026, 10, 27);
 
@@ -22,4 +22,10 @@ test("fillDocTypes returns all four types in order with zeros for the missing on
   assert.deepEqual(rows.map((r) => r.docType), ["DO", "IN-DTS", "CR", "DR"]);
   assert.deepEqual(rows[2], { docType: "CR", value: -5, cost: -3 });
   assert.deepEqual(rows[0], { docType: "DO", value: 0, cost: 0 });
+});
+
+test("monthRange covers one month or the whole year, leap February included", () => {
+  assert.deepEqual(monthRange(2026, 10), { from: "2026-11-01", to: "2026-11-30" });
+  assert.deepEqual(monthRange(2028, 1), { from: "2028-02-01", to: "2028-02-29" });
+  assert.deepEqual(monthRange(2026, "all"), { from: "2026-01-01", to: "2026-12-31" });
 });

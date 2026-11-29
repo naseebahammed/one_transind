@@ -95,15 +95,16 @@ export function resolveDepartmentTargetsWithFallback(
 const salesCache = () => import("@/lib/sales-cache");
 
 const loadDbDeps = async () => {
-  const [pgMod, periodMod, configMod, cleanMod, targetsMod, sectorsMod] = await Promise.all([
+  const [pgMod, periodMod, configMod, cleanMod, targetsMod, sectorsMod, dataMod] = await Promise.all([
     import("@/lib/pg"),
     import("@/lib/period"),
     import("@/lib/server-config"),
     import("@/lib/input-validation"),
     import("@/lib/sales-targets"),
     import("@/lib/sales-sectors"),
+    import("@/lib/data"),
   ]);
-  return { pgMod, periodMod, configMod, cleanMod, targetsMod, sectorsMod };
+  return { pgMod, periodMod, configMod, cleanMod, targetsMod, sectorsMod, dataMod };
 };
 
 export async function queryComputedSalesIndicators(
@@ -111,13 +112,16 @@ export async function queryComputedSalesIndicators(
   departmentCode = "",
   departmentLabel = "",
 ): Promise<Partial<Record<SalesIndicatorKey, number>>> {
-  const { pgMod, periodMod, configMod, cleanMod } = await loadDbDeps();
+  const { pgMod, periodMod, configMod, cleanMod, dataMod } = await loadDbDeps();
   const safeMonth = Number.isInteger(month) && month >= 0 && month <= 11 ? month : 0;
   const safeDept = cleanMod.cleanText(departmentCode, 40);
   const safeLabel = cleanMod.cleanText(departmentLabel, 80);
-  const table = `${configMod.salesTable()} s`;
-
-  const period = await periodMod.getPeriod(table);
+  const rawSalesTable = configMod.salesTable();
+  const [hasRollup, period] = await Promise.all([
+    rawSalesTable === "app.sales_clean" ? dataMod.hasSalesView("app.sales_salesman_daily") : Promise.resolve(false),
+    periodMod.getPeriod(rawSalesTable),
+  ]);
+  const table = `${hasRollup ? "app.sales_salesman_daily" : rawSalesTable} s`;
   const days = safeMonth === period.month ? period.day : 31;
   const monthStart = `${period.year}-${String(safeMonth + 1).padStart(2, "0")}-01`;
 

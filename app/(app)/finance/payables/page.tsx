@@ -34,7 +34,7 @@ async function Content() {
 
   return (
     <>
-      <p><Link href="/finance">{translate("‹ Finance")}</Link></p>
+      <p><Link href="/finance" className="btn" style={{ textDecoration: "none" }}>{translate("‹ Finance")}</Link></p>
       <div className="kpis">
         <Kpi label={translate("Owed to suppliers")} value={`${money(totalOwed)} QAR`} />
         <Kpi label={translate("Advances paid")} value={`${money(advances)} QAR`} />

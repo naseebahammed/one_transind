@@ -352,6 +352,8 @@ const ARABIC: Record<string, string> = {
   "This page could not load — the database or report source may be busy. Try again in a moment.": "تعذّر تحميل هذه الصفحة — قد تكون قاعدة البيانات أو مصدر التقارير مشغولًا. حاول مرة أخرى بعد لحظة.",
   "Try again": "حاول مرة أخرى",
   "Go to dashboard": "العودة إلى لوحة المجموعة",
+  "No data for this period": "لا توجد بيانات لهذه الفترة",
+  "Show less": "عرض أقل",
 };
 
 export function translator(language: Language) {

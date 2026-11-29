@@ -1,10 +1,10 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { readWorkbook, sheetsFromWorkbook, MAX_UPLOAD_BYTES } from "@/lib/company-template";
 import { addLog } from "@/lib/db";
 import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { parseProfitability, PROFITABILITY_LINES } from "@/lib/profitability";
-import { saveProfitability } from "@/lib/profitability-records";
+import { PROFITABILITY_CACHE_TAG, saveProfitability } from "@/lib/profitability-records";
 import { sanitizeUploadFileName } from "@/lib/upload-security";
 
 export type ProfitabilityUploadState = { error?: string; ok?: string };
@@ -30,6 +30,7 @@ export async function uploadProfitability(_: ProfitabilityUploadState, f: FormDa
         if (errors.length) throw new Error(`${sanitizeUploadFileName(file.name)}: ${errors.slice(0, 5).join(" ")}${errors.length > 5 ? ` (and ${errors.length - 5} more)` : ""}`);
         const n = await saveProfitability(year, rows);
         await addLog("Logistics profitability uploaded", true, n);
+        updateTag(PROFITABILITY_CACHE_TAG);
         revalidatePath("/logistics/profitability"); revalidatePath("/admin/activity");
         return { ok: `Saved ${n} months for ${year}.` };
       } catch (e) {

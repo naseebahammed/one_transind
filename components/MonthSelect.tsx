@@ -2,8 +2,8 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 
-/** Month dropdown that keeps the other query params. Months after `max` are disabled. With `allLabel`, a first option "all" covers the whole year. */
-export function MonthSelect({ value, max, names, year, base, allLabel }: { value: number | "all"; max: number; names: string[]; year?: number; base: string; allLabel?: string }) {
+/** Month dropdown that keeps the other query params. Months after `max` are disabled. With `allLabel`, a first option "all" covers the whole year. `partial` marks the running month as "(partial)". */
+export function MonthSelect({ value, max, names, year, base, allLabel, partial }: { value: number | "all"; max: number; names: string[]; year?: number; base: string; allLabel?: string; partial?: number }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
@@ -16,7 +16,7 @@ export function MonthSelect({ value, max, names, year, base, allLabel }: { value
         }}
       >
         {allLabel && <option value="all">{allLabel}</option>}
-        {names.map((n, i) => <option key={n} value={i} disabled={i > max}>{year ? `${n} ${year}` : n}</option>)}
+        {names.map((n, i) => <option key={n} value={i} disabled={i > max}>{(year ? `${n} ${year}` : n) + (partial === i ? ` (partial)` : "")}</option>)}
       </select>
       {pending && <span className="ctl-spin" aria-hidden="true" />}
     </label>

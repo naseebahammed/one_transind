@@ -12,7 +12,6 @@ import { SalesToolbar } from "@/components/SalesToolbar";
 import { Nav, NavShell, Title } from "@/components/Shell";
 import { AskAI } from "@/components/AskAI";
 import { FollowMode } from "@/components/FollowMode";
-import { ThemeVersion } from "@/components/ThemeVersion";
 
 const almarai = Almarai({ subsets: ["arabic"], weight: ["700", "800"], variable: "--font-almarai", display: "swap" });
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "500", "600", "700"], variable: "--font-ibm-plex-arabic", display: "swap" });
@@ -41,6 +40,12 @@ async function MenuTitle() {
   return <Title sectors={sectors} language={language} />;
 }
 
+async function SkipLink() {
+  await connection();
+  const translate = translator(await getLanguage());
+  return <a href="#main-content" className="skip-link">{translate("Skip to main content")}</a>;
+}
+
 async function SidebarUser() {
   await connection();
   const { email, name, role } = await requireUser();
@@ -54,7 +59,7 @@ async function SidebarUser() {
   return (
     <div className="rail-user">
       {role === "admin" && (
-        <Link href="/admin" className="rail-admin-link" title={adminLabel} aria-label={adminLabel}>
+        <Link href="/admin" className="rail-admin-link" title={adminLabel} data-title={adminLabel} aria-label={adminLabel}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
             <circle cx="12" cy="12" r="3" />
@@ -71,7 +76,7 @@ async function SidebarUser() {
       </div>
       {/* Sign-out clears the session cookie even if approval was revoked mid-session. */}
       <form action={async () => { "use server"; if (!(await allowPublicAction("signout"))) return; await signOut({ redirectTo: "/signin" }); }}>
-        <button type="submit" className="rail-logout" title={logOut} aria-label={logOut}>
+        <button type="submit" className="rail-logout" title={logOut} data-title={logOut} aria-label={logOut}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
           </svg>
@@ -85,7 +90,7 @@ async function SidebarUser() {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={`app ${almarai.variable} ${ibmPlexArabic.variable} ${ibmPlexMono.variable}`}>
-      <a href="#main-content" className="skip-link">Skip to main content</a>
+      <Suspense fallback={<a href="#main-content" className="skip-link">Skip to main content</a>}><SkipLink /></Suspense>
       <aside className="rail">
         <Link href="/dashboard" className="mark" aria-label="One Transind">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -93,7 +98,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <b>One Transind</b>
         </Link>
         <Suspense fallback={<Suspense fallback={<NavShell />}><Nav /></Suspense>}><MenuNav /></Suspense>
-        <ThemeVersion />
         <Suspense fallback={null}><SidebarUser /></Suspense>
       </aside>
       <div className="main">

@@ -5,7 +5,7 @@ import { addLog } from "@/lib/db";
 import { addDepartment, addStaffDepartment, linkSourceName, listSourceNames, removeDepartment, renameDepartment, saveEmployees } from "@/lib/employee-records";
 import { mergeEmployees, parseEmployees, type Employee } from "@/lib/employees";
 import { REPORTS_CACHE_TAG } from "@/lib/reports";
-import { saveSettlements } from "@/lib/settlement-records";
+import { saveSettlements, SETTLEMENTS_CACHE_TAG } from "@/lib/settlement-records";
 import { parseSettlements } from "@/lib/settlements";
 import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { cleanText, parsePositiveIntId } from "@/lib/input-validation";
@@ -117,6 +117,7 @@ export async function uploadSettlements(_: EmployeeUploadState, f: FormData): Pr
         if (errors.length) throw new Error(`${sanitizeUploadFileName(file.name)}: ${errors.slice(0, 5).join(" ")}${errors.length > 5 ? ` (and ${errors.length - 5} more)` : ""}`);
         const n = await saveSettlements(settlements);
         await addLog("Settlements uploaded", true, n);
+        updateTag(SETTLEMENTS_CACHE_TAG);
         revalidatePath("/hr/settlements"); revalidatePath("/admin/activity");
         return { ok: `Saved ${n} settlement payments.` };
       } catch (e) {

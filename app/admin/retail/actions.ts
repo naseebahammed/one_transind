@@ -1,10 +1,10 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { addLog } from "@/lib/db";
 import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { posGridFromFile } from "@/lib/pos-file";
 import { parsePosReport } from "@/lib/pos-reports";
-import { savePosReport } from "@/lib/pos-reports-records";
+import { POS_REPORTS_CACHE_TAG, savePosReport } from "@/lib/pos-reports-records";
 import { sanitizeUploadFileName } from "@/lib/upload-security";
 
 export type PosUploadState = { error?: string; ok?: string; saved?: number };
@@ -39,6 +39,7 @@ export async function uploadPosReports(_: PosUploadState, f: FormData): Promise<
         }
       }
       await addLog(`POS reports uploaded (${saved.length} of ${files.length} files)`, failed.length === 0, rows);
+      if (saved.length > 0) updateTag(POS_REPORTS_CACHE_TAG);
       revalidatePath("/retail/pos"); revalidatePath("/admin/activity");
       const ok = saved.length ? `Saved ${saved.length} file${saved.length > 1 ? "s" : ""} (${rows} rows).` : undefined;
       return failed.length ? { ok, saved: saved.length, error: `${failed.length} file${failed.length > 1 ? "s" : ""} refused. ${failed.slice(0, 3).join(" | ")}` } : { ok, saved: saved.length };

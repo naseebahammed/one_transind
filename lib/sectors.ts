@@ -15,7 +15,7 @@ export async function listSectors() {
 const OWN_PAGE_KEYS = new Set<string>([SECTOR.realEstate, SECTOR.retail, SECTOR.healthBeauty, SECTOR.logistics, SECTOR.foodBeverage, SECTOR.trading]);
 
 export const listMenuSectors = async () =>
-  (await listSectors()).filter(([key, name]) => !OWN_PAGE_KEYS.has(key) && !/^corporate holding$/i.test(name)).map(([key, name]) => ({ key, name }));
+  (await listSectors()).filter(([key, name]) => !OWN_PAGE_KEYS.has(key) && !/holding/i.test(name)).map(([key, name]) => ({ key, name }));
 
 export const countCompanies = async (key: string) =>
   (await q1<{ n: number }>("SELECT COUNT(*)::int AS n FROM app.companies WHERE sector=$1", [key]))!.n;

@@ -47,7 +47,7 @@ export function PnlAccountTable({ groups }: { groups: Group[] }) {
                   {cell(sum(months))}
                 </tr>
                 {isOpen && rows.map((r) => (
-                  <tr key={r.sub}><td style={{ paddingLeft: 30 }}>{r.sub}</td>{r.m.map((v, i) => cell(v, i))}{cell(sum(r.m))}</tr>
+                  <tr key={r.sub}><td style={{ paddingInlineStart: 30 }}>{r.sub}</td>{r.m.map((v, i) => cell(v, i))}{cell(sum(r.m))}</tr>
                 ))}
               </tbody>
             );

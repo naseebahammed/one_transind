@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { listBranchesForCompanies } from "@/lib/branches";
 import { listCompanies } from "@/lib/companies";
 import { latestReceiptMonthForCompanies, listBranchesReceiptsPeriods, listCogsPeriods } from "@/lib/company-figures";
-import { fmt, MONTHS, pct, sum } from "@/lib/format";
+import { fmt, MONTHS, MONTH_NAMES, pct, sum } from "@/lib/format";
 import { SECTOR } from "@/lib/org";
 import { branchSummary, deliveryAppTotals, receiptTable } from "@/lib/receipts";
 import { link } from "@/lib/url";
@@ -124,7 +124,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   return (
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <MonthSelect value={allMonths ? "all" : month} allLabel={translate("All months")} max={year === thisYear ? now.getMonth() : 11} names={MONTHS} year={year} base={link("/restaurants", { year: String(year), company: rawCompany, branch: rawBranch })} />
+        <MonthSelect value={allMonths ? "all" : month} allLabel={translate("All months")} max={year === thisYear ? now.getMonth() : 11} names={MONTH_NAMES} partial={year === thisYear ? now.getMonth() : undefined} year={year} base={link("/restaurants", { year: String(year), company: rawCompany, branch: rawBranch })} />
         <YearSelect years={years} value={year} base={link("/restaurants", { m: monthParam, company: rawCompany, branch: rawBranch })} />
         <CompanySelect companies={companies.map((c) => ({ id: c.id, name: c.name }))} value={all ? "all" : company.id} allLabel={translate("All companies")} base={link("/restaurants", { year: rawYear, m })} />
         <CompanySelect param="branch" label={translate("Branch")} companies={branches.map((b) => ({ id: b.id, name: b.name }))} value={chosenBranch?.id ?? "all"} allLabel={translate("All branches")} base={link("/restaurants", { year: rawYear, m, company: rawCompany })} />

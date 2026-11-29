@@ -21,7 +21,7 @@ export default function Page({ searchParams }: { searchParams: Params }) {
 // Cost of goods is stored negative, so gross profit is target plus cost. Growth and margin are worked out here, never stored.
 async function Content({ searchParams }: { searchParams: Params }) {
   await connection();
-  await requireUser("sales");
+  await requireUser("trading");
   const translate = translator(await getLanguage());
   const all = await listBrandYearPlans();
   const years = [...new Set(all.map((r) => r.year))].sort((a, b) => b - a);
@@ -35,7 +35,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const rows = all.filter((r) => r.year === year).sort((a, b) =>
     sort === "brand" ? a.brand.localeCompare(b.brand) : sort === "growth" ? growthOf(b) - growthOf(a) : sort === "margin" ? marginOf(b) - marginOf(a) : b.target - a.target);
   const heading = (key: (typeof SORTS)[number], label: string) =>
-    <th><Link href={`/sales/budget?year=${year}&sort=${key}`}>{label}{sort === key ? " ▾" : ""}</Link></th>;
+    <th><Link href={`/trading/budget?year=${year}&sort=${key}`}>{label}{sort === key ? " ▾" : ""}</Link></th>;
   // Red when below zero, green otherwise; a missing value stays plain.
   const tone = (value: number | null) => (value === null ? undefined : value < 0 ? "down" : "up");
   const priorTotal = rows.reduce((a, r) => a + (r.priorActual ?? 0), 0);
@@ -47,8 +47,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
 
   return (
     <>
-      <p><Link href="/sales">{translate("‹ Sales")}</Link></p>
-      <YearSelect years={years} value={year} base="/sales/budget" />
+      <p><Link href="/trading" className="btn" style={{ textDecoration: "none" }}>{translate("‹ Trading sales (actual)")}</Link></p>
+      <YearSelect years={years} value={year} base="/trading/budget" />
       <div className="kpis">
         <Kpi label={`${translate("Sales target")} ${year}`} value={`${money(target)} QAR`} />
         <Kpi label={`${translate("Forecast")} ${year - 1}`} value={`${money(forecast)} QAR`} delta={forecast ? `${fmt(((target - forecast) / forecast) * 100, 1)}% ${translate("growth")}` : undefined} />

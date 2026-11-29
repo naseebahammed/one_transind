@@ -1,5 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import type { BankPositionRow } from "@/lib/bank-position";
+
+export const BANK_POSITION_CACHE_TAG = "bank-position";
 
 /** Replaces every row of the report date, so loading the same position again does not double-count. */
 export async function saveBankPosition(asOf: string, rows: BankPositionRow[]) {
@@ -15,6 +18,9 @@ export async function saveBankPosition(asOf: string, rows: BankPositionRow[]) {
 
 /** The most recent report date and its rows in sheet order (empty when nothing was loaded). */
 export async function latestBankPosition(): Promise<{ asOf: string | null; rows: BankPositionRow[] }> {
+  "use cache";
+  cacheTag(BANK_POSITION_CACHE_TAG);
+  cacheLife("hours");
   const rows = await q<BankPositionRow & { asOf: string }>(
     `SELECT as_of::text AS "asOf", bank, account, facility, credit_limit::float8 AS "creditLimit", rate::float8 AS rate, used::float8 AS used, available::float8 AS available
      FROM app.bank_position WHERE as_of = (SELECT max(as_of) FROM app.bank_position) ORDER BY line`,

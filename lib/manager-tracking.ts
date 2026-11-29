@@ -4,6 +4,7 @@ import { roundMoney } from "./money.ts";
 
 const db = () => import("@/lib/db");
 const salesCache = () => import("@/lib/sales-cache");
+const salesData = () => import("@/lib/data");
 
 export type ManagerTrackingRow = {
   manager: string;
@@ -113,9 +114,10 @@ export type PeriodTracking = {
   salesman: { supervisors: SupervisorTracking[] } & Days;
 };
 
-/** Single monthly ERP + assignment query feeding both manager and salesman pace tables. Reads app.sales_clean, which exists only where ERP data is loaded. */
+/** Single monthly ERP + assignment query feeding both manager and salesman pace tables. Reads app.sales_salesman_daily (or app.sales_clean fallback), which exists only where ERP data is loaded. */
 export async function queryPeriodTracking(periodIso: string): Promise<PeriodTracking> {
-  const { q } = await db();
+  const [{ q }, { hasSalesView }] = await Promise.all([db(), salesData()]);
+  const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_clean";
   const [managerTargets, salesmanTargets, actualRows, through] = await Promise.all([
     q<{ manager: string; target: number }>(`SELECT manager, target::float8 AS target FROM app.manager_targets WHERE period = $1::date`, [periodIso]),
     q<Omit<SalesmanInput, "sales">>(
@@ -123,7 +125,7 @@ export async function queryPeriodTracking(periodIso: string): Promise<PeriodTrac
        FROM app.sales_assignments a LEFT JOIN app.salesmen s ON s.code = a.salesman_code WHERE a.period = $1::date GROUP BY 1, 2, 3, 4, 5`,
       [periodIso],
     ),
-    // app.sales_clean is the app's cached copy of the ERP sales (the raw ERP view takes over a minute). It has the salesman's name, not code, so one salesman row is picked per name (an active one first).
+    // Reads the compact app.sales_salesman_daily rollup when present (falls back to app.sales_clean). It has the salesman's name, not code, so one salesman row is picked per name (an active one first).
     q<{
       code: string | null;
       manager: string | null;
@@ -134,13 +136,13 @@ export async function queryPeriodTracking(periodIso: string): Promise<PeriodTrac
       sales: number;
     }>(
       `SELECT sm.code, sm.manager, max(l."SMAN_NAME") AS salesman, a.supervisor, a.channel, a.department, SUM(l."NET_AMOUNT")::float8 AS sales
-       FROM app.sales_clean l
+       FROM ${source} l
        LEFT JOIN (SELECT DISTINCT ON (upper(trim(name))) upper(trim(name)) AS name_key, code, manager FROM app.salesmen ORDER BY upper(trim(name)), (upper(status) = 'ACTIVE') DESC, code) sm ON sm.name_key = upper(trim(l."SMAN_NAME"))
        LEFT JOIN app.sales_assignments a ON a.period = $1::date AND a.salesman_code = sm.code AND a.brand = upper(trim(l."BRAND"))
        WHERE l."DOC_DATE" >= $1::date AND l."DOC_DATE" < ($1::date + interval '1 month') GROUP BY 1, 2, 4, 5, 6`,
       [periodIso],
     ),
-    q<{ through: string | null }>(`SELECT to_char(max("DOC_DATE"), 'YYYY-MM-DD') AS through FROM app.sales_clean WHERE "DOC_DATE" >= $1::date AND "DOC_DATE" < ($1::date + interval '1 month')`, [periodIso]),
+    q<{ through: string | null }>(`SELECT to_char(max("DOC_DATE"), 'YYYY-MM-DD') AS through FROM ${source} WHERE "DOC_DATE" >= $1::date AND "DOC_DATE" < ($1::date + interval '1 month')`, [periodIso]),
   ]);
   const throughDate = through[0]?.through ?? null;
   const [year, month] = periodIso.split("-").map(Number);

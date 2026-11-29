@@ -24,12 +24,6 @@ export async function findListedUser(email: string): Promise<{ modules: string[]
   return cachedListedUser(normalizeEmail(email));
 }
 
-/** A listed user's modules (null = all). A person with no row gets none, never everything. */
-export async function userModules(email: string): Promise<string[] | null> {
-  const row = await findListedUser(email);
-  return row ? row.modules : [];
-}
-
 export async function setUserModules(email: string, values: unknown[]): Promise<{ error?: string }> {
   const modules = cleanModules(values);
   if (!modules.length) return { error: "Pick at least one module." };

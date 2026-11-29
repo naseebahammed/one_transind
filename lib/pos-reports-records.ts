@@ -1,5 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import type { PosReport, PosReportKind } from "@/lib/pos-reports";
+
+export const POS_REPORTS_CACHE_TAG = "pos-reports";
 
 // [column, parsed field, SQL type]. Every value is sent as text and cast in SQL, so one statement handles any table.
 type Column = readonly [string, string, string];
@@ -34,8 +37,11 @@ export async function savePosReport(report: PosReport) {
 export type PosMonth = { entity: string; period: string; sales: number | null; returns: number | null; itemSales: number | null; itemCost: number | null; purchases: number | null; stockCost: number | null; stockSelling: number | null };
 
 /** One row per company and month, from the four report tables. A month missing a report shows that figure as null (not loaded), never 0. */
-export const listPosMonths = () =>
-  q<PosMonth>(
+export async function listPosMonths() {
+  "use cache";
+  cacheTag(POS_REPORTS_CACHE_TAG);
+  cacheLife("hours");
+  return q<PosMonth>(
     `WITH s AS (SELECT entity, period, SUM(bill_amount) FILTER (WHERE tran_type NOT ILIKE '%return%') AS sales, SUM(bill_amount) FILTER (WHERE tran_type ILIKE '%return%') AS returns FROM app.pos_daily_sales GROUP BY 1, 2),
           m AS (SELECT entity, period, SUM(sales) AS "itemSales", SUM(cost) AS "itemCost" FROM app.pos_item_sales GROUP BY 1, 2),
           p AS (SELECT entity, period, SUM(net_amount) AS purchases FROM app.pos_purchases GROUP BY 1, 2),
@@ -43,3 +49,4 @@ export const listPosMonths = () =>
      SELECT entity, period::text, sales::float8, returns::float8, "itemSales"::float8, "itemCost"::float8, purchases::float8, "stockCost"::float8, "stockSelling"::float8
      FROM s FULL JOIN m USING (entity, period) FULL JOIN p USING (entity, period) FULL JOIN k USING (entity, period) ORDER BY period, entity`,
   );
+}

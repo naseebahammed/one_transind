@@ -11,7 +11,9 @@ import { salesTable } from "@/lib/server-config";
 const departments = () => departmentsWithManual();
 const salesSource = () => `${salesWithManual(salesTable())} s`;
 
-async function hasSalesView(view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily"): Promise<boolean> {
+export async function hasSalesView(
+  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes",
+): Promise<boolean> {
   "use cache";
   cacheLife("hours");
   const { rows: [row] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass($1)::text AS reg`, [view]);
@@ -33,6 +35,12 @@ async function dimsSalesSource(): Promise<string> {
 /** Compact daily rollup by customer and brand; falls back to salesTable() if app.sales_customer_daily is not present. */
 async function customerSalesSource(): Promise<string> {
   const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_customer_daily")) ? "app.sales_customer_daily" : salesTable();
+  return `${salesWithManual(base)} s`;
+}
+
+/** Document-level rollup by date, route, driver, customer, and doc_no; falls back to salesTable() if app.sales_doc_routes is not present. */
+async function routeSalesSource(): Promise<string> {
+  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_doc_routes")) ? "app.sales_doc_routes" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 const clampMonth = (month: number) => (Number.isInteger(month) && month >= 0 && month <= 11 ? month : 0);
@@ -209,9 +217,9 @@ export async function getBreakdown(month: MonthPick, by: Dim, pickYear?: number)
 export async function getRoutes(month: number) {
   "use cache";
   cacheLife("hours");
-  const table = salesSource();
   const safeMonth = clampMonth(month);
-  const period = await getPeriod(salesTable()), { year } = period, days = daysOf(period, safeMonth);
+  const [table, period] = await Promise.all([routeSalesSource(), getPeriod(salesTable())]);
+  const { year } = period, days = daysOf(period, safeMonth);
   const cur = ymOf(year, safeMonth), before = ymOf(year, safeMonth - 1);
   const [{ rows: routes }, { rows: drivers }, { rows: [reach] }] = await Promise.all([
     pg.query<{ k: string; ym: string; v: number; drivers: number; docs: number }>(

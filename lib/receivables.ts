@@ -55,22 +55,44 @@ export async function getReceivables(customer: string) {
   return { aging, pending: pending.rows };
 }
 
+async function hasCustomerDailyView(): Promise<boolean> {
+  "use cache";
+  cacheLife("hours");
+  const { rows: [row] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass('app.sales_customer_daily')::text AS reg`);
+  return Boolean(row?.reg);
+}
+
 /** The customers who owe the most past their due date. Grouped by customer name, so a customer with several codes is one row. Credits and payments on account are netted in. With `group`, only customers of that customer group (as named in the sales data). */
 export async function getOutstandingByCustomer(limit = 50, group?: string) {
   "use cache";
   cacheLife("minutes");
   const safeLimit = Math.min(200, Math.max(1, Number.isFinite(limit) ? Math.trunc(limit) : 50));
   const safeGroup = group ? cleanText(group, 120) : "";
+  if (!safeGroup) {
+    const { rows } = await pg.query<CustomerOutstanding>(
+      `SELECT COALESCE("ACTUAL_CUST_NAME", "COAD_PTY_FULL_NAME") AS name,
+              SUM("BALANCE_AMOUNT")::float8 AS balance,
+              COALESCE(SUM("BALANCE_AMOUNT") FILTER (WHERE "DUE_DATE" < current_date), 0)::float8 AS overdue,
+              COALESCE(MAX(current_date - "DUE_DATE") FILTER (WHERE "DUE_DATE" < current_date AND "BALANCE_AMOUNT" > 0), 0)::int AS "oldestOverdueDays"
+       FROM public.glas_food_cust_oustanding_inv
+       GROUP BY 1 HAVING SUM("BALANCE_AMOUNT") <> 0 ORDER BY overdue DESC LIMIT $1`,
+      [safeLimit],
+    );
+    return rows;
+  }
+  const customerSource = salesTable() === "app.sales_clean" && (await hasCustomerDailyView()) ? "app.sales_customer_daily" : salesTable();
   const { rows } = await pg.query<CustomerOutstanding>(
-    // Group's customers are listed once first (DISTINCT) and joined; the old `$2 = '' OR ... IN (SELECT ...)` took ~3.8 s on 8M sales rows, this ~1.3 s. Do not drop the OR without the DISTINCT: that form took 93 s.
-    `WITH group_customers AS (SELECT DISTINCT "CUST_NO" FROM ${salesTable()} WHERE $2 <> '' AND "GROUP_NAME" = $2)
+    // Reads the compact app.sales_customer_daily rollup (indexed on GROUP_NAME) when available instead of scanning ~8M sales_clean rows.
+    `WITH group_customers AS (SELECT DISTINCT "CUST_NO" FROM ${customerSource} WHERE "GROUP_NAME" = $2)
      SELECT COALESCE("ACTUAL_CUST_NAME", "COAD_PTY_FULL_NAME") AS name,
             SUM("BALANCE_AMOUNT")::float8 AS balance,
             COALESCE(SUM("BALANCE_AMOUNT") FILTER (WHERE "DUE_DATE" < current_date), 0)::float8 AS overdue,
             COALESCE(MAX(current_date - "DUE_DATE") FILTER (WHERE "DUE_DATE" < current_date AND "BALANCE_AMOUNT" > 0), 0)::int AS "oldestOverdueDays"
      FROM public.glas_food_cust_oustanding_inv o
-     WHERE $2 = '' OR COALESCE(o."ACTUAL_CUSTOMER", o."SLTR_SLMAST_ACNO") IN (SELECT "CUST_NO" FROM group_customers)
-     GROUP BY 1 HAVING SUM("BALANCE_AMOUNT") <> 0 ORDER BY overdue DESC LIMIT $1`, [safeLimit, safeGroup]);
+     WHERE COALESCE(o."ACTUAL_CUSTOMER", o."SLTR_SLMAST_ACNO") IN (SELECT "CUST_NO" FROM group_customers)
+     GROUP BY 1 HAVING SUM("BALANCE_AMOUNT") <> 0 ORDER BY overdue DESC LIMIT $1`,
+    [safeLimit, safeGroup],
+  );
   return rows;
 }
 

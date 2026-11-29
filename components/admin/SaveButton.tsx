@@ -11,6 +11,7 @@ export function SaveButton({
   pendingLabel = "Saving…",
   savedLabel = "Saved",
   showSavedState = true,
+  hasError = false,
   disabled,
   className,
   ...props
@@ -18,6 +19,7 @@ export function SaveButton({
   pendingLabel?: React.ReactNode;
   savedLabel?: React.ReactNode;
   showSavedState?: boolean;
+  hasError?: boolean;
 } & React.ComponentProps<typeof Button>) {
   const { pending } = useFormStatus();
   const wasPendingRef = useRef(false);
@@ -29,13 +31,15 @@ export function SaveButton({
       setSaved(false);
       return;
     }
-    if (wasPendingRef.current && showSavedState) {
+    if (wasPendingRef.current) {
       wasPendingRef.current = false;
-      setSaved(true);
-      const timer = window.setTimeout(() => setSaved(false), 1800);
-      return () => window.clearTimeout(timer);
+      if (showSavedState && !hasError) {
+        setSaved(true);
+        const timer = window.setTimeout(() => setSaved(false), 1800);
+        return () => window.clearTimeout(timer);
+      }
     }
-  }, [pending, showSavedState]);
+  }, [pending, showSavedState, hasError]);
 
   return (
     <Button

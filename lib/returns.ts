@@ -2,24 +2,13 @@
 // Reads app.sales_clean, the app's copy of the ERP sales, which exists only where ERP data is loaded. CR lines are negative there; they are shown as positive amounts here.
 // The delivery and reservation returns (DR, RR) of the Return Details workbook are not in that copy.
 import { cacheLife, cacheTag } from "next/cache";
+import { hasSalesView } from "@/lib/data";
 import { q } from "@/lib/db";
 import { roundMoney } from "@/lib/money";
 import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 
 export type ReturnRow = { name: string; returns: number; sales: number; ratePct: number | null };
 export type Returns = { returns: number; sales: number; bySupervisor: ReturnRow[]; byBrand: ReturnRow[] };
-
-const SUPERVISOR = `COALESCE(NULLIF(btrim(sm.team_lead), ''), 'Unassigned')`, BRAND = `COALESCE(NULLIF(btrim(l."BRAND"), ''), 'No brand')`;
-
-const grouped = (group: string, periodIso: string) =>
-  q<{ name: string; returns: number; sales: number }>(
-    // The salesman master is keyed by code but the ERP copy has only the name, so one master row is picked per name (an active one first), as the target tracking does.
-    `SELECT ${group} AS name, -COALESCE(SUM(l."NET_AMOUNT") FILTER (WHERE l."DOC_TYPE" = 'CR'), 0)::float8 AS returns, COALESCE(SUM(l."NET_AMOUNT") FILTER (WHERE l."DOC_TYPE" <> 'CR'), 0)::float8 AS sales
-     FROM app.sales_clean l
-     LEFT JOIN (SELECT DISTINCT ON (upper(trim(name))) upper(trim(name)) AS name_key, team_lead FROM app.salesmen ORDER BY upper(trim(name)), (upper(status) = 'ACTIVE') DESC, code) sm ON sm.name_key = upper(trim(l."SMAN_NAME"))
-     WHERE l."DOC_DATE" >= $1::date AND l."DOC_DATE" < ($1::date + interval '1 month') GROUP BY 1`,
-    [periodIso],
-  );
 
 const rows = (list: { name: string; returns: number; sales: number }[]): ReturnRow[] =>
   list
@@ -31,7 +20,36 @@ export async function getReturns(periodIso: string): Promise<Returns> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
   cacheLife("hours");
-  const [supervisors, brands] = await Promise.all([grouped(SUPERVISOR, periodIso), grouped(BRAND, periodIso)]);
+  // Single pass over the compact app.sales_salesman_daily rollup (or app.sales_clean fallback) for the month, grouping by supervisor and by brand via GROUPING SETS.
+  // The salesman master is keyed by code but the ERP copy has only the name, so one master row is picked per name (an active one first), as the target tracking does.
+  const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_clean";
+  const combined = await q<{ kind: "supervisor" | "brand"; name: string; returns: number; sales: number }>(
+    `WITH sm AS (
+       SELECT DISTINCT ON (upper(trim(name))) upper(trim(name)) AS name_key, team_lead
+       FROM app.salesmen
+       ORDER BY upper(trim(name)), (upper(status) = 'ACTIVE') DESC, code
+     ),
+     lines AS (
+       SELECT
+         COALESCE(NULLIF(btrim(sm.team_lead), ''), 'Unassigned') AS supervisor,
+         COALESCE(NULLIF(btrim(l."BRAND"), ''), 'No brand') AS brand,
+         l."DOC_TYPE" AS doc_type,
+         l."NET_AMOUNT" AS net_amount
+       FROM ${source} l
+       LEFT JOIN sm ON sm.name_key = upper(trim(l."SMAN_NAME"))
+       WHERE l."DOC_DATE" >= $1::date AND l."DOC_DATE" < ($1::date + interval '1 month')
+     )
+     SELECT
+       CASE WHEN GROUPING(supervisor) = 0 THEN 'supervisor' ELSE 'brand' END AS kind,
+       CASE WHEN GROUPING(supervisor) = 0 THEN supervisor ELSE brand END AS name,
+       -COALESCE(SUM(net_amount) FILTER (WHERE doc_type = 'CR'), 0)::float8 AS returns,
+       COALESCE(SUM(net_amount) FILTER (WHERE doc_type <> 'CR'), 0)::float8 AS sales
+     FROM lines
+     GROUP BY GROUPING SETS ((supervisor), (brand))`,
+    [periodIso],
+  );
+  const supervisors = combined.filter((r) => r.kind === "supervisor");
+  const brands = combined.filter((r) => r.kind === "brand");
   return {
     returns: roundMoney(supervisors.reduce((n, r) => n + r.returns, 0)),
     sales: roundMoney(supervisors.reduce((n, r) => n + r.sales, 0)),

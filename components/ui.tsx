@@ -40,7 +40,7 @@ export const Kpi = ({
         {unit && <span className="kpi-unit">{unit}</span>}
       </span>
       {delta && <span className={`d ${up ? "up" : "down"}`}>{delta}</span>}
-      {spark && <Spark id={`sg-${String(label).replace(/\W/g, "")}`} data={spark} />}
+      {spark && <Spark data={spark} />}
     </>
   );
   return href ? <Link href={href} className="kpi kpi-link">{body}</Link> : <div className="kpi">{body}</div>;
@@ -74,7 +74,7 @@ export const NotConnected = ({ label = "Not connected" }: { label?: string }) =>
   <span style={{ fontSize: 15, color: "var(--muted)" }}>{label}</span>
 );
 
-export const Empty = ({ cols, text = "—" }: { cols: number; text?: string }) => <tr><td colSpan={cols} className="empty">{text}</td></tr>;
+export const Empty = ({ cols, text = "No data for this period" }: { cols: number; text?: string }) => <tr><td colSpan={cols} className="empty">{text}</td></tr>;
 
 export const Change = ({ pct }: { pct: number }) => (
   <span className={`d ${pct >= 0 ? "up" : "down"}`}>{pct >= 0 ? "▲" : "▼"} {fmt(Math.abs(pct), 1)}%</span>
@@ -82,7 +82,7 @@ export const Change = ({ pct }: { pct: number }) => (
 
 export function HBars({ rows, unit = "", max: fixed }: { rows: { l: string; v: number; extra?: string; cls?: string; after?: string }[]; unit?: string; max?: number }) {
   const max = fixed || Math.max(1, ...rows.map((r) => r.v));
-  if (!rows.length) return <p className="empty">—</p>;
+  if (!rows.length) return <p className="empty">No data for this period</p>;
   return (
     <div className="hbars">
       {rows.map((r) => (

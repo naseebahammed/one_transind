@@ -158,11 +158,3 @@ export function CompanyScopeBar({
     </Card>
   );
 }
-
-export function YearLinks({ id, section, year, years, branchId }: { id: number; section: Section; year: number; years: number[]; branchId: number | null }) {
-  return <CompanyScopeBar id={id} section={section} year={year} years={years} branchId={branchId} />;
-}
-
-export function BranchLinks({ id, section, year, branches, branchId }: { id: number; section: Section; year: number; branches: { id: number; name: string }[]; branchId: number | null }) {
-  return <CompanyScopeBar id={id} section={section} year={year} years={[year]} branches={branches} branchId={branchId} />;
-}

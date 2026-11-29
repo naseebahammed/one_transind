@@ -13,9 +13,12 @@ for (const oid of [types.builtins.NUMERIC, types.builtins.FLOAT8, types.builtins
 
 const g = globalThis as unknown as { _pg?: Pool };
 
+const parsedPoolMax = Number(process.env.PGPOOL_MAX);
+const poolMax = Number.isInteger(parsedPoolMax) && parsedPoolMax >= 5 && parsedPoolMax <= 50 ? parsedPoolMax : 20;
+
 export const pg = (g._pg ??= new Pool({
   ...databaseConfig(),
-  max: 10, // sales pages run ~8 heavy ERP queries in parallel; 4 made the rest queue and time out
+  max: poolMax, // 20 slots keep fast UI queries and /api/follow heartbeats from queueing behind heavy parallel ERP scans
   connectionTimeoutMillis: 30_000, // also covers waiting for a free pool slot, not just the TCP connect
   idleTimeoutMillis: 30_000,
   statement_timeout: 90_000, // aborts runaway queries so pool connections are never pinned indefinitely; 90 s because the cached sales queries take up to ~50 s when the database is slow

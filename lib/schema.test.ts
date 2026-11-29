@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "051_sales_doc_types_by_department");
+  assert.equal(LATEST_MIGRATION_ID, "054_sales_perf_rollups");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -286,6 +286,29 @@ test("migrate applies 050_sales_clean_trading_types: dependents dropped before s
   for (const rollup of ["app.sales_monthly", "app.sales_daily AS", "app.sales_daily_dims AS", "app.sales_customer_daily AS"]) assert.ok(at("CREATE MATERIALIZED VIEW app.sales_clean") < sql.lastIndexOf(rollup), `${rollup} rebuilt after`);
 });
 
+test("migrate applies 052_sales_clean_in_types: sales_clean and its rollups rebuilt with IN-DTS IN-OT CR only", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "052_sales_clean_in_types");
+  const record = executed.find((step) => step.params?.[0] === "052_sales_clean_in_types");
+  assert.ok(record, "expected 052 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /"DOC_TYPE" IN \(''''IN-DTS'''',''''IN-OT'''',''''CR''''\)/);
+  assert.doesNotMatch(sql, /'DO'|'DR'|TRANS_STATUS|CASCADE/);
+  assert.match(sql, /copy_no <= \(copy_count \+ 1\) \/ 2/);
+  assert.ok(sql.indexOf("DROP MATERIALIZED VIEW IF EXISTS app.sales_daily") < sql.indexOf("CREATE MATERIALIZED VIEW app.sales_clean"));
+});
+
+test("migrate applies 053_sales_doc_types_with_in_ot: only app.sales_doc_types is rebuilt, now with IN-OT", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "053_sales_doc_types_with_in_ot");
+  const record = executed.find((step) => step.params?.[0] === "053_sales_doc_types_with_in_ot");
+  assert.ok(record, "expected 053 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.equal((sql.match(/DROP/g) ?? []).length, 1);
+  assert.match(sql, /IN \(''''CR'''',''''DO'''',''''DR'''',''''IN-DTS'''',''''IN-OT''''\)|IN \(''CR'',''DO'',''DR'',''IN-DTS'',''IN-OT''\)/);
+  assert.doesNotMatch(sql, /DELETE|TRUNCATE|UPDATE|ALTER|CASCADE|INSERT|app\.sales_clean/i);
+});
+
 test("migrate applies 051_sales_doc_types_by_department: only app.sales_doc_types is rebuilt, now with DEPT_CODE", async () => {
   const executed: { sql: string; params?: unknown[] }[] = [];
   await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "051_sales_doc_types_by_department");
@@ -383,5 +406,27 @@ test("migrate applies 047_sales_rollups additively: creates daily dims and custo
   assert.equal((sql.match(/^DO 'BEGIN IF to_regclass\(''app\.sales_clean''\) IS NOT NULL THEN EXECUTE ''/gm) ?? []).length, 8);
   assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_daily_dims AS/);
   assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_customer_daily AS/);
+  assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
+});
+
+test("migrate applies 054_sales_perf_rollups additively: creates salesman/route rollups and unique indexes for concurrent refresh", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "054_sales_perf_rollups");
+  const record = executed.find((step) => step.params?.[0] === "054_sales_perf_rollups");
+  assert.ok(record, "expected 054 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_salesman_daily AS/);
+  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_doc_routes AS/);
+  for (const idx of [
+    "sales_salesman_daily_uniq",
+    "sales_doc_routes_uniq",
+    "sales_daily_uniq",
+    "sales_monthly_uniq",
+    "sales_daily_dims_uniq",
+    "sales_customer_daily_uniq",
+    "sales_doc_types_uniq",
+  ]) {
+    assert.match(sql, new RegExp(`CREATE UNIQUE INDEX IF NOT EXISTS ${idx}\\b`));
+  }
   assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
 });

@@ -17,17 +17,21 @@ export function OutstandingTable({ rows }: { rows: CustomerOutstanding[] }) {
   const visible = showAll ? sorted : sorted.slice(0, 10);
   return (
     <>
-    <div className="tw"><table className="sticky-col">
-      <thead><tr>{COLUMNS.map(([key, label]) => (
-        <th key={key} className={key === "name" ? undefined : "n"} aria-sort={sort.key === key ? (sort.down ? "descending" : "ascending") : "none"}>
-          <button type="button" onClick={() => setSort({ key, down: sort.key === key ? !sort.down : key !== "name" })} style={{ all: "inherit", cursor: "pointer" }}>
-            {label}{sort.key === key ? (sort.down ? " ▼" : " ▲") : ""}
-          </button>
-        </th>
-      ))}</tr></thead>
-      <tbody>{visible.map((o) => <tr key={o.name}><td>{o.name}</td><td className="n num">{fmt(o.overdue)}</td><td className="n num">{o.oldestOverdueDays || "—"}</td><td className="n num">{fmt(o.balance)}</td></tr>)}</tbody>
-    </table></div>
-    {!showAll && sorted.length > 10 && <button type="button" className="btn sm" onClick={() => setShowAll(true)} style={{ marginTop: 10 }}>Show all ({fmt(sorted.length)})</button>}
+      <div className="tw"><table className="sticky-col">
+        <thead><tr>{COLUMNS.map(([key, label]) => (
+          <th key={key} className={key === "name" ? undefined : "n"} aria-sort={sort.key === key ? (sort.down ? "descending" : "ascending") : "none"}>
+            <button type="button" onClick={() => setSort({ key, down: sort.key === key ? !sort.down : key !== "name" })} style={{ all: "inherit", cursor: "pointer" }}>
+              {label}{sort.key === key ? (sort.down ? " ▼" : " ▲") : ""}
+            </button>
+          </th>
+        ))}</tr></thead>
+        <tbody>{visible.map((o) => <tr key={o.name}><td>{o.name}</td><td className="n num">{fmt(o.overdue)}</td><td className="n num">{o.oldestOverdueDays || "—"}</td><td className="n num">{fmt(o.balance)}</td></tr>)}</tbody>
+      </table></div>
+      {sorted.length > 10 && (
+        <button type="button" className="btn sm" onClick={() => setShowAll((v) => !v)} style={{ marginTop: 10 }}>
+          {showAll ? "Show less" : `Show all (${fmt(sorted.length)})`}
+        </button>
+      )}
     </>
   );
 }

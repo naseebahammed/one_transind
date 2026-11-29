@@ -5,12 +5,28 @@ await c.connect();
 const t0 = Date.now();
 await c.query("REFRESH MATERIALIZED VIEW app.sales_clean");
 console.log(`app.sales_clean refreshed in ${Date.now() - t0}ms:`, (await c.query("SELECT count(*) FROM app.sales_clean")).rows[0]);
-for (const view of ["app.sales_daily", "app.sales_monthly", "app.sales_daily_dims", "app.sales_customer_daily", "app.sales_doc_types"]) {
+const ROLLUPS = [
+  "app.sales_daily",
+  "app.sales_monthly",
+  "app.sales_daily_dims",
+  "app.sales_customer_daily",
+  "app.sales_salesman_daily",
+  "app.sales_doc_routes",
+  "app.sales_doc_types",
+];
+for (const view of ROLLUPS) {
   const { rows: [exists] } = await c.query("SELECT to_regclass($1)::text AS reg", [view]);
   if (exists?.reg) {
     const started = Date.now();
-    await c.query(`REFRESH MATERIALIZED VIEW ${view}`);
-    console.log(`${view} refreshed in ${Date.now() - started}ms:`, (await c.query(`SELECT count(*) FROM ${view}`)).rows[0]);
+    let mode = "CONCURRENTLY";
+    try {
+      await c.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${view}`);
+    } catch {
+      // Fall back to a standard refresh if the unique index or initial population is not in place yet.
+      mode = "blocking";
+      await c.query(`REFRESH MATERIALIZED VIEW ${view}`);
+    }
+    console.log(`${view} refreshed (${mode}) in ${Date.now() - started}ms:`, (await c.query(`SELECT count(*) FROM ${view}`)).rows[0]);
   }
 }
 await c.end();

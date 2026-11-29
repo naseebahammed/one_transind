@@ -4,62 +4,151 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { getOverview, getRoutes } from "@/lib/data";
 import { fmt, MONTHS, money, pct } from "@/lib/format";
-import { translator } from "@/lib/i18n";
+import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { getLogisticsOverview } from "@/lib/manual-report-records";
-import { getPendingDelivery } from "@/lib/pending-delivery";
+import { getPendingDelivery, type PendingDelivery } from "@/lib/pending-delivery";
 import { getWarehouseSummary } from "@/lib/warehouse-summary";
 import { Kpi, Panel } from "@/components/ui";
-import { PageSkeleton } from "@/components/PageSkeleton";
+import { KpiSkeleton, PageSkeleton, PanelSkeleton } from "@/components/PageSkeleton";
 
 export const metadata = { title: "Logistics · One Transind" };
+
+// Keep the panels short: show the biggest 8 rows and fold the rest into one "Other" row where applicable.
+const TOP_ROWS = 8;
 
 export default function Page() {
   return <Suspense fallback={<PageSkeleton kpis={4} panels={2} />}><Content /></Suspense>;
 }
 
+async function RouteKpis({
+  overviewPromise,
+  routesPromise,
+  manualOutlets,
+  language,
+}: {
+  overviewPromise: ReturnType<typeof getOverview>;
+  routesPromise: ReturnType<typeof getRoutes>;
+  manualOutlets: number | null;
+  language: Language;
+}) {
+  const [o, d] = await Promise.all([overviewPromise, routesPromise]);
+  const translate = translator(language);
+  const label = `${MONTHS[o.month]} ${d.year}`;
+  const outletsFromErp = d.outletsReached > 0 ? d.outletsReached : null;
+  const outletsVal = manualOutlets ?? outletsFromErp;
+  return (
+    <>
+      {outletsVal !== null && (
+        <Kpi
+          label={translate("Outlets reached")}
+          value={fmt(outletsVal)}
+          delta={manualOutlets == null ? `${translate("Delivered")} · ${label}` : undefined}
+        />
+      )}
+      {d.activeDrivers > 0 && <Kpi label={translate("Active drivers")} value={fmt(d.activeDrivers)} delta={`${translate("ERP sales")} · ${label}`} />}
+    </>
+  );
+}
+
+async function PendingDeliveryKpi({ pendingPromise, language }: { pendingPromise: Promise<PendingDelivery | null>; language: Language }) {
+  const pending = await pendingPromise;
+  if (!pending || pending.invoices <= 0) return null;
+  const translate = translator(language);
+  return (
+    <Kpi
+      label={translate("Pending delivery")}
+      value={money(pending.value)}
+      delta={`${fmt(pending.invoices)} ${translate("invoices")} · ${translate("oldest")} ${fmt(pending.oldestDays)} ${translate("days")}`}
+    />
+  );
+}
+
+async function PendingDeliveryPanels({ pendingPromise, language }: { pendingPromise: Promise<PendingDelivery | null>; language: Language }) {
+  const pending = await pendingPromise;
+  if (!pending || pending.invoices <= 0) return null;
+  const translate = translator(language);
+  return (
+    <>
+      {[[translate("Pending delivery by salesman"), translate("Salesman"), pending.bySalesman], [translate("Pending delivery by driver"), translate("Driver"), pending.byDriver]].map(([title, head, rows]) => (
+        <Panel key={String(title)} span={6} title={title as string} src={translate("ERP · invoices not yet converted to a delivery order")}>
+          <div className="tw compact"><table>
+            <thead><tr><th>{head as string}</th><th className="n">{translate("Invoices")}</th><th className="n">{translate("Oldest (days)")}</th><th className="n">{translate("Value (QAR)")}</th></tr></thead>
+            <tbody>{(rows as typeof pending.bySalesman).map((r) => <tr key={r.name}><td>{r.name}</td><td className="n num">{fmt(r.invoices)}</td><td className="n num">{fmt(r.oldestDays)}</td><td className="n num">{money(r.value)}</td></tr>)}</tbody>
+          </table></div>
+        </Panel>
+      ))}
+    </>
+  );
+}
+
+async function RoutesAndDriversPanels({
+  overviewPromise,
+  routesPromise,
+  language,
+}: {
+  overviewPromise: ReturnType<typeof getOverview>;
+  routesPromise: ReturnType<typeof getRoutes>;
+  language: Language;
+}) {
+  const [o, d] = await Promise.all([overviewPromise, routesPromise]);
+  const translate = translator(language);
+  const label = `${MONTHS[o.month]} ${d.year}`;
+  return (
+    <>
+      <Panel span={6} title={`${translate("Routes")} · ${label}`}>
+        <div className="tw"><table>
+          <thead><tr><th>{translate("Route")}</th><th className="n">{translate("Drivers")}</th><th className="n">{translate("Documents")}</th><th className="n">{translate("Sales")}</th><th className="n">{translate("vs prev. month")}</th></tr></thead>
+          <tbody>{d.routes.map((r) => (
+            <tr key={r.key}><td>{r.key}</td><td className="n num">{r.drivers}</td><td className="n num">{fmt(r.docs)}</td><td className="n num">{fmt(r.value)}</td>
+              <td className={`n num ${pct(r.value, r.lastMonth) >= 0 ? "up" : "down"}`}>{r.lastMonth ? `${fmt(pct(r.value, r.lastMonth), 1)}%` : "—"}</td></tr>
+          ))}</tbody>
+        </table></div>
+      </Panel>
+      <Panel span={6} title={`${translate("Top drivers")} · ${label}`}>
+        <div className="tw compact"><table>
+          <thead><tr><th>{translate("Driver")}</th><th className="n">{translate("Customers")}</th><th className="n">{translate("Documents")}</th><th className="n">{translate("Sales")}</th></tr></thead>
+          <tbody>{d.drivers.slice(0, TOP_ROWS).map((r) => <tr key={r.name}><td>{r.name}</td><td className="n num">{r.customers}</td><td className="n num">{fmt(r.docs)}</td><td className="n num">{fmt(r.value)}</td></tr>)}</tbody>
+        </table></div>
+      </Panel>
+    </>
+  );
+}
+
 async function Content() {
   await connection();
   await requireUser("logistics");
-  const overview = getOverview();
-  const [language, o, d, logistics, warehouseSummary, pending] = await Promise.all([
+  // Kick off slow ERP route/driver and pending-delivery queries immediately so they stream in while warehouse & fleet panels paint first.
+  const overviewPromise = getOverview();
+  const routesPromise = overviewPromise.then((ov) => getRoutes(ov.month));
+  const pendingPromise = getPendingDelivery().catch(() => null); // the ERP view only exists on the live server
+  const [language, logistics, warehouseSummary] = await Promise.all([
     getLanguage(),
-    overview,
-    overview.then((ov) => getRoutes(ov.month)),
     getLogisticsOverview(),
     getWarehouseSummary(),
-    getPendingDelivery().catch(() => null), // the ERP view only exists on the live server
   ]);
   const translate = translator(language);
-  const label = `${MONTHS[o.month]} ${d.year}`;
   const { kpis, fleet, shipments, warehouses, customs } = logistics;
   const fleetVal = kpis?.fleetCount ?? (fleet.length ? fleet.length : null);
   const onRouteVal = kpis?.onRouteCount ?? (fleet.length ? fleet.filter((v) => v.status.toLowerCase() === "on route").length : null);
-  const outletsFromErp = d.outletsReached > 0 ? d.outletsReached : null;
-  const outletsVal = kpis?.outletsReached ?? outletsFromErp;
   const hasFmcgStock = warehouseSummary.locations.length > 0;
   const hasExpiry = warehouseSummary.locations.some((loc) => loc.expiringCost90d > 0);
-  // Keep the panels short: show the biggest 8 stock locations and fold the rest into one "Other" row.
-  const TOP_ROWS = 8;
   const topLocations = warehouseSummary.locations.slice(0, TOP_ROWS);
   const otherLocations = warehouseSummary.locations.slice(TOP_ROWS);
   const sumOther = (pick: (loc: (typeof otherLocations)[number]) => number) => otherLocations.reduce((total, loc) => total + pick(loc), 0);
 
   return (
     <>
-      <p><Link href="/logistics/profitability">{translate("Profitability →")}</Link></p>
+      <p><Link href="/logistics/profitability" className="btn" style={{ textDecoration: "none" }}>{translate("Profitability →")}</Link></p>
       <div className="kpis">
         {fleetVal !== null && <Kpi label={translate("Fleet")} value={fmt(fleetVal)} />}
         {onRouteVal !== null && <Kpi label={translate("On route")} value={fmt(onRouteVal)} />}
-        {outletsVal !== null && (
-          <Kpi
-            label={translate("Outlets reached")}
-            value={fmt(outletsVal)}
-            delta={kpis?.outletsReached == null ? `${translate("Delivered")} · ${label}` : undefined}
-          />
-        )}
-        {d.activeDrivers > 0 && <Kpi label={translate("Active drivers")} value={fmt(d.activeDrivers)} delta={`${translate("ERP sales")} · ${label}`} />}
-        {pending && pending.invoices > 0 && <Kpi label={translate("Pending delivery")} value={money(pending.value)} delta={`${fmt(pending.invoices)} ${translate("invoices")} · ${translate("oldest")} ${fmt(pending.oldestDays)} ${translate("days")}`} />}
+        <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
+          <RouteKpis overviewPromise={overviewPromise} routesPromise={routesPromise} manualOutlets={kpis?.outletsReached ?? null} language={language} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PendingDeliveryKpi pendingPromise={pendingPromise} language={language} />
+        </Suspense>
         {hasFmcgStock && <Kpi label={translate("Short deliveries")} value={fmt(warehouseSummary.shortDeliveryOrders)} delta={translate("Orders · last 30 days")} />}
       </div>
       <div className="grid">
@@ -84,14 +173,9 @@ async function Content() {
             </tbody>
           </table></div>
         </Panel>}
-        {pending && pending.invoices > 0 && [[translate("Pending delivery by salesman"), translate("Salesman"), pending.bySalesman], [translate("Pending delivery by driver"), translate("Driver"), pending.byDriver]].map(([title, head, rows]) => (
-          <Panel key={String(title)} span={6} title={title as string} src={translate("ERP · invoices not yet converted to a delivery order")}>
-            <div className="tw compact"><table>
-              <thead><tr><th>{head as string}</th><th className="n">{translate("Invoices")}</th><th className="n">{translate("Oldest (days)")}</th><th className="n">{translate("Value (QAR)")}</th></tr></thead>
-              <tbody>{(rows as typeof pending.bySalesman).map((r) => <tr key={r.name}><td>{r.name}</td><td className="n num">{fmt(r.invoices)}</td><td className="n num">{fmt(r.oldestDays)}</td><td className="n num">{money(r.value)}</td></tr>)}</tbody>
-            </table></div>
-          </Panel>
-        ))}
+        <Suspense fallback={null}>
+          <PendingDeliveryPanels pendingPromise={pendingPromise} language={language} />
+        </Suspense>
         {(hasFmcgStock || warehouses.length > 0) && <Panel
           span={12}
           title={translate("Warehouses")}
@@ -181,21 +265,9 @@ async function Content() {
           </table></div>
           </>}
         </Panel>}
-        <Panel span={6} title={`${translate("Routes")} · ${label}`}>
-          <div className="tw"><table>
-            <thead><tr><th>{translate("Route")}</th><th className="n">{translate("Drivers")}</th><th className="n">{translate("Documents")}</th><th className="n">{translate("Sales")}</th><th className="n">{translate("vs prev. month")}</th></tr></thead>
-            <tbody>{d.routes.map((r) => (
-              <tr key={r.key}><td>{r.key}</td><td className="n num">{r.drivers}</td><td className="n num">{fmt(r.docs)}</td><td className="n num">{fmt(r.value)}</td>
-                <td className={`n num ${pct(r.value, r.lastMonth) >= 0 ? "up" : "down"}`}>{r.lastMonth ? `${fmt(pct(r.value, r.lastMonth), 1)}%` : "—"}</td></tr>
-            ))}</tbody>
-          </table></div>
-        </Panel>
-        <Panel span={6} title={`${translate("Top drivers")} · ${label}`}>
-          <div className="tw compact"><table>
-            <thead><tr><th>{translate("Driver")}</th><th className="n">{translate("Customers")}</th><th className="n">{translate("Documents")}</th><th className="n">{translate("Sales")}</th></tr></thead>
-            <tbody>{d.drivers.slice(0, TOP_ROWS).map((r) => <tr key={r.name}><td>{r.name}</td><td className="n num">{r.customers}</td><td className="n num">{fmt(r.docs)}</td><td className="n num">{fmt(r.value)}</td></tr>)}</tbody>
-          </table></div>
-        </Panel>
+        <Suspense fallback={<><PanelSkeleton span={6} height={240} /><PanelSkeleton span={6} height={240} /></>}>
+          <RoutesAndDriversPanels overviewPromise={overviewPromise} routesPromise={routesPromise} language={language} />
+        </Suspense>
       </div>
     </>
   );

@@ -1,5 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import type { Settlement } from "@/lib/settlements";
+
+export const SETTLEMENTS_CACHE_TAG = "settlements";
 
 /** Replaces every payment dated within the file's upload-date range, so re-uploading the same file does not double-count. */
 export async function saveSettlements(rows: Settlement[]) {
@@ -14,6 +17,10 @@ export async function saveSettlements(rows: Settlement[]) {
   return rows.length;
 }
 
-export const listSettlements = () =>
-  q<Settlement>(`SELECT upload_date::text AS "uploadDate", employee_id AS "employeeId", employee_name AS name, division, settlement_type AS type, account,
+export async function listSettlements() {
+  "use cache";
+  cacheTag(SETTLEMENTS_CACHE_TAG);
+  cacheLife("hours");
+  return q<Settlement>(`SELECT upload_date::text AS "uploadDate", employee_id AS "employeeId", employee_name AS name, division, settlement_type AS type, account,
       amount::float8 AS amount, scheduled_date::text AS "scheduledDate", payment_method AS "paymentMethod" FROM app.settlements ORDER BY upload_date`);
+}

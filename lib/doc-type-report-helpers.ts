@@ -13,6 +13,14 @@ export function parseRange(from: string | undefined, to: string | undefined, tod
   return start <= end ? { from: start, to: end } : { from: end, to: start };
 }
 
+/** First and last day of one month (0-11), or of the whole year for "all". */
+export function monthRange(year: number, month: number | "all"): DateRange {
+  const first = month === "all" ? 0 : month, last = month === "all" ? 11 : month;
+  const lastDay = new Date(Date.UTC(year, last + 1, 0)).getUTCDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return { from: `${year}-${pad(first + 1)}-01`, to: `${year}-${pad(last + 1)}-${pad(lastDay)}` };
+}
+
 /** One row per document type in a fixed order, with zeros for a type that has no lines in the range. */
 export function fillDocTypes(rows: DocTypeRow[]): DocTypeRow[] {
   return DOC_TYPES.map((docType) => rows.find((r) => r.docType === docType) ?? { docType, value: 0, cost: 0 });

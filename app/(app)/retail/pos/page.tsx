@@ -36,7 +36,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
 
   return (
     <>
-      <p><Link href="/retail">{translate("‹ Hypermarkets & Retail")}</Link></p>
+      <p><Link href="/retail" className="btn" style={{ textDecoration: "none" }}>{translate("‹ Hypermarkets & Retail")}</Link></p>
       <YearSelect years={years} value={year} base="/retail/pos" />
       {entities.map((entity) => {
         const mine = rows.filter((r) => r.entity === entity), net = sumOf(mine, (r) => (r.sales ?? 0) + (r.returns ?? 0)), margin = sumOf(mine, (r) => (r.itemSales ?? 0) - (r.itemCost ?? 0)), itemSales = sumOf(mine, (r) => r.itemSales);

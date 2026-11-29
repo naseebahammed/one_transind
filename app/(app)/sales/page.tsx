@@ -12,7 +12,7 @@ import { getSalesSectors } from "@/lib/sales-sectors";
 import { getReturns } from "@/lib/returns";
 import { getManagerTracking, getSalesmanTracking, type ManagerTrackingRow } from "@/lib/manager-tracking";
 import { computeTargetAttainment, listSalesSectorIndicators, resolveSectorIndicators } from "@/lib/sales-targets";
-import { fmt, MONTHS, money, pct, sum } from "@/lib/format";
+import { fmt, MONTHS, MONTH_NAMES, money, pct, sum } from "@/lib/format";
 import { link, parsePath } from "@/lib/url";
 import { SECTOR } from "@/lib/org";
 import { translator, type Language } from "@/lib/i18n";
@@ -357,9 +357,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
   return (
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <Link href="/sales/budget" className="btn" style={{ textDecoration: "none" }}>{translate("Brand budget →")}</Link>
         <YearSelect years={yearList} value={year} base={link("/sales", { m: mParam, p: urlPath.join("|"), s: sector })} />
-        <MonthSelect value={allMonths ? "all" : month} allLabel="All months" max={maxMonth} names={MONTHS} base={link("/sales", { year: view.year, p: urlPath.join("|"), s: sector })} />
+        <MonthSelect value={allMonths ? "all" : month} allLabel="All months" max={maxMonth} names={MONTH_NAMES} partial={year === o.year ? o.month : undefined} base={link("/sales", { year: view.year, p: urlPath.join("|"), s: sector })} />
         <div className="tabs">
           <Link href={link("/sales", { ...view, s: sector })} aria-pressed={groupMode ? !groupSector : !dept}>{translate("All")}</Link>
           {groupMode

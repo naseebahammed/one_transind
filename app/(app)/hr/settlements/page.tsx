@@ -32,7 +32,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
 
   return (
     <>
-      <p><Link href="/hr">{translate("‹ Human resources")}</Link></p>
+      <p><Link href="/hr" className="btn" style={{ textDecoration: "none" }}>{translate("‹ Human resources")}</Link></p>
       <YearSelect years={years} value={year} base="/hr/settlements" />
       <div className="kpis">
         <Kpi label={`${translate("Paid")} ${year}`} value={`${money(s.total)} QAR`} />
