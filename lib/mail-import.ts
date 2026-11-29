@@ -22,7 +22,8 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
     const skip = mailSkipReason(attachment.name, attachment.size, MAX_UPLOAD_BYTES);
     const base = { received: attachment.received, sender: attachment.sender, file: attachment.name };
     if (skip) {
-      if (skip !== "image") { lines.push({ ...base, rule: "", status: "skipped", note: skip }); outcomes.push({ messageId: attachment.messageId, loaded: false }); }
+      // Old-format .xls files are the POS reports mailed beside the deposit book; they don't keep a mail unread.
+      if (skip !== "image" && !/\.xls$/i.test(attachment.name)) { lines.push({ ...base, rule: "", status: "skipped", note: skip }); outcomes.push({ messageId: attachment.messageId, loaded: false }); }
       continue;
     }
     const rules = rulesFor(attachment.name, attachment.sender);
