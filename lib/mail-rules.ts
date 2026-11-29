@@ -1,0 +1,40 @@
+import { SECTOR } from "./org.ts";
+
+// Which importer reads which mailed report. A file matching several rules is loaded once per rule.
+// shortcut: rules live in code, not in a table; move them to an admin page when they change more than a few times a year.
+export type MailRule = {
+  name: string;
+  type: string; // an upload type of app/admin/al-manzil (loadReportFile) or one of SALES_REPORT_TYPES (loadSalesReport)
+  file: RegExp;
+  sender?: RegExp;
+  company: { sector: string; name?: RegExp };
+};
+
+const onetwentyResidence = /@onetwentyresidence\.com\.qa$/i;
+const longAndShortStay = /long\s*&?\s*short\s*stay/i;
+const trading = { sector: SECTOR.trading };
+
+export const MAIL_RULES: readonly MailRule[] = [
+  { name: "120 Al Sadd daily sales", type: "daily", sender: onetwentyResidence, file: longAndShortStay, company: { sector: SECTOR.realEstate, name: /120|one\s*twenty/i } },
+  { name: "120 Al Sadd unit types", type: "units", sender: onetwentyResidence, file: /1\s*bhk.*2\s*bhk/i, company: { sector: SECTOR.realEstate, name: /120|one\s*twenty/i } },
+  { name: "Al Manzil daily sales", type: "daily", sender: /@almanzilsuites\.com\.qa$/i, file: longAndShortStay, company: { sector: SECTOR.realEstate, name: /manzil/i } },
+  { name: "Tenancy and occupancy", type: "tenancy", sender: /^ansil@/i, file: /^[a-z]+\s+\d{4}\.xlsx$/i, company: { sector: SECTOR.realEstate, name: /balasem gardens 1$/i } }, // only labels the upload; the loader matches each sheet to its own company
+  { name: "Consignment", type: "balances", file: /consignment/i, company: trading },
+  { name: "Stock report", type: "balances", file: /stock report/i, company: trading },
+  { name: "Delivery variance", type: "balances", file: /variance report/i, company: trading },
+  { name: "Item reference data", type: "masters", file: /stock report/i, company: trading },
+  { name: "Market audit", type: "masters", file: /market audit/i, company: trading },
+  { name: "Brand wise sales", type: "brand_wise", file: /brand wise/i, company: trading },
+  { name: "Manager report", type: "manager_report", file: /manager report/i, company: trading },
+  { name: "Manager target tracking", type: "manager_tracking", file: /manger target tracking|manager target tracking/i, company: trading },
+  { name: "Salesman targets", type: "masters", sender: /^shafi@/i, file: /^daily sales report/i, company: trading },
+];
+
+export const rulesFor = (file: string, sender: string): MailRule[] => MAIL_RULES.filter((rule) => rule.file.test(file) && (!rule.sender || rule.sender.test(sender)));
+
+/** The one company a rule loads into; anything else (none or several) is an error so nothing lands in a guessed company. */
+export function pickCompany<T extends { id: number; name: string }>(rule: MailRule, companies: readonly T[]): { company: T } | { error: string } {
+  const found = companies.filter((company) => !rule.company.name || rule.company.name.test(company.name));
+  if (found.length === 1) return { company: found[0] };
+  return { error: found.length ? `${found.length} companies match "${rule.name}": ${found.map((c) => c.name).join(", ")}.` : `No ${rule.company.sector} company matches "${rule.name}".` };
+}

@@ -38,7 +38,7 @@ async function SalesKpi({ deptPromise, mn, language }: { deptPromise: DeptPromis
 async function DoSalesKpi({ doSalesPromise, mn, language }: { doSalesPromise: Promise<number>; mn: string; language: Language }) {
   const doSales = await doSalesPromise;
   const translate = translator(language);
-  return <Kpi label={`${translate("DO sales (finalized)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} delta={fmt(doSales)} up />;
+  return <Kpi label={`${translate("DO Sales (Finalized - Yet to Deliver & Post)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} delta={fmt(doSales)} up />;
 }
 
 async function MarginAndCustomersKpis({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
