@@ -58,15 +58,22 @@ export async function buildReports(query?: QueryRunner): Promise<Reports> {
     let r = index.get(k);
     if (!r) {
       index.set(k, r = { year: y, main, sub, m: Array<number>(12).fill(0), ...(sign !== undefined && { sign }) });
-      const list = `${id}|${kind}`;
-      rows.set(list, [...(rows.get(list) ?? []), r]);
+      const listKey = `${id}|${kind}`;
+      let list = rows.get(listKey);
+      if (!list) rows.set(listKey, list = []);
+      list.push(r);
     }
     r.m[mo] = roundMoney(r.m[mo] + v); // a company with branches has one row per branch: the company figure is their sum
   };
   for (const f of figures) put(f.id, f.section, f.y, f.section === "units" ? f.unit_type : f.main, f.line, f.mo, f.v, f.sign);
   for (const d of derived) put(d.id, "sales", d.y, d.main, d.line, d.mo, d.v);
   const daily = new Map<string, Day[]>();
-  for (const { id, ...d } of days) daily.set(String(id), [...(daily.get(String(id)) ?? []), d]);
+  for (const { id, ...d } of days) {
+    const key = String(id);
+    let list = daily.get(key);
+    if (!list) daily.set(key, list = []);
+    list.push(d);
+  }
   return { rows, daily, alManzil: co[0] ? String(co[0].id) : "" };
 }
 

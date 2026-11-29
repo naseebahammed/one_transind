@@ -19,7 +19,7 @@ const rows = (list: { name: string; returns: number; sales: number }[]): ReturnR
 export async function getReturns(periodIso: string): Promise<Returns> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   // Single pass over the compact app.sales_salesman_daily rollup (or app.sales_clean fallback) for the month, grouping by supervisor and by brand via GROUPING SETS.
   // The salesman master is keyed by code but the ERP copy has only the name, so one master row is picked per name (an active one first), as the target tracking does.
   const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_clean";

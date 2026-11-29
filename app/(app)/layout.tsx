@@ -56,6 +56,12 @@ async function SidebarUser() {
   const initials = userInitials(name, email);
   const showEmail = userName.toLowerCase() !== email.toLowerCase();
   const tooltip = showEmail ? userName + " (" + email + ")" : userName;
+  const signOutAction = async () => { "use server"; if (!(await allowPublicAction("signout"))) return; await signOut({ redirectTo: "/signin" }); };
+  const logOutIcon = (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+    </svg>
+  );
   return (
     <div className="rail-user">
       {role === "admin" && (
@@ -75,14 +81,30 @@ async function SidebarUser() {
         </div>
       </div>
       {/* Sign-out clears the session cookie even if approval was revoked mid-session. */}
-      <form action={async () => { "use server"; if (!(await allowPublicAction("signout"))) return; await signOut({ redirectTo: "/signin" }); }}>
+      <form action={signOutAction} className="rail-desktop-logout">
         <button type="submit" className="rail-logout" title={logOut} data-title={logOut} aria-label={logOut}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
-          </svg>
+          {logOutIcon}
           <span className="lbl">{logOut}</span>
         </button>
       </form>
+      {/* Phones: only the avatar shows; tapping it opens the name and log out (checkbox toggle, no JS). */}
+      <div className="rail-acct">
+        <input type="checkbox" id="rail-acct-toggle" className="rail-acct-toggle" />
+        <label htmlFor="rail-acct-toggle" className="rail-avatar" title={tooltip}>{initials}</label>
+        <label htmlFor="rail-acct-toggle" className="rail-acct-backdrop" aria-hidden="true" />
+        <div className="rail-acct-pop">
+          <span className="rail-name">{userName}</span>
+          {showEmail && <span className="rail-email">{email}</span>}
+          <div id="rail-follow-slot" className="rail-follow-slot" />
+          <div id="rail-language-slot" className="rail-follow-slot" />
+          <form action={signOutAction}>
+            <button type="submit" className="rail-logout" aria-label={logOut}>
+              {logOutIcon}
+              <span className="lbl">{logOut}</span>
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

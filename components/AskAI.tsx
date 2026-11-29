@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { translator, type Language } from "@/lib/i18n";
 
-type Msg = { role: "user" | "ai"; text: string };
+type Msg = { role: "user" | "ai"; text: string; retry?: string };
 
 function suggestionsForPath(pathname: string): string[] {
   if (pathname.startsWith("/finance")) {
@@ -56,6 +56,12 @@ export function AskAI() {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const closePanel = () => {
+    setOpen(false);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  };
 
   useEffect(() => {
     setLanguage(readDocLanguage());
@@ -67,7 +73,7 @@ export function AskAI() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") closePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -91,9 +97,9 @@ export function AskAI() {
         body: JSON.stringify({ question: text }),
       });
       const j = await r.json();
-      setMsgs((m) => [...m, { role: "ai", text: j.answer ?? j.error ?? translate("No answer") }]);
+      setMsgs((m) => [...m, { role: "ai", text: j.answer ?? j.error ?? translate("No answer"), retry: !r.ok ? text : undefined }]);
     } catch {
-      setMsgs((m) => [...m, { role: "ai", text: translate("Request failed — try again.") }]);
+      setMsgs((m) => [...m, { role: "ai", text: translate("Request failed — try again."), retry: text }]);
     }
     setBusy(false);
     scroll();
@@ -124,6 +130,25 @@ export function AskAI() {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const dragged = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      const el = box.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setPos((cur) => {
+        if (!cur.x && !cur.y) return cur;
+        let dx = 0, dy = 0;
+        if (rect.left < 8) dx = 8 - rect.left;
+        else if (rect.right > window.innerWidth - 8) dx = window.innerWidth - 8 - rect.right;
+        if (rect.top < 8) dy = 8 - rect.top;
+        else if (rect.bottom > window.innerHeight - 8) dy = window.innerHeight - 8 - rect.bottom;
+        return dx || dy ? { x: cur.x + dx, y: cur.y + dy } : cur;
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   function startDrag(e: React.PointerEvent) {
     if ((e.target as HTMLElement).closest(".ai-widget-close, .ai-widget-icon-btn")) return;
@@ -172,7 +197,7 @@ export function AskAI() {
                   </svg>
                 </button>
               )}
-              <button type="button" className="ai-widget-close" onClick={() => setOpen(false)} aria-label={translate("Close")} title={translate("Close")}>
+              <button type="button" className="ai-widget-close" onClick={closePanel} aria-label={translate("Close")} title={translate("Close")}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             </span>
@@ -194,14 +219,26 @@ export function AskAI() {
               <div key={i} className={`ai-bubble-wrap ${m.role}`}>
                 <div className={`ai-bubble ${m.role}`}>{m.text}</div>
                 {m.role === "ai" && (
-                  <button
-                    type="button"
-                    className="ai-copy-btn"
-                    onClick={() => copyAnswer(m.text, i)}
-                    aria-label={translate(copiedIdx === i ? "Copied" : "Copy")}
-                  >
-                    {translate(copiedIdx === i ? "Copied" : "Copy")}
-                  </button>
+                  <div style={{ display: "inline-flex", gap: 6 }}>
+                    {m.retry && (
+                      <button
+                        type="button"
+                        className="ai-copy-btn"
+                        disabled={busy}
+                        onClick={() => send(m.retry!)}
+                      >
+                        {translate("Retry")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="ai-copy-btn"
+                      onClick={() => copyAnswer(m.text, i)}
+                      aria-label={translate(copiedIdx === i ? "Copied" : "Copy")}
+                    >
+                      {translate(copiedIdx === i ? "Copied" : "Copy")}
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -226,6 +263,7 @@ export function AskAI() {
         </div>
       )}
       <button
+        ref={triggerRef}
         type="button"
         className="btn primary ask-ai-btn"
         onPointerDown={startDrag}

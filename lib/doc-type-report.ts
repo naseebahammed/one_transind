@@ -9,7 +9,7 @@ import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 export async function getDocTypeTotals(range: DateRange, finalizedOnly: boolean): Promise<DocTypeRow[]> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   const rows = await q<DocTypeRow>(
     `SELECT "DOC_TYPE" AS "docType", COALESCE(SUM("NET_AMOUNT"), 0)::float8 AS value, COALESCE(SUM("NET_COST"), 0)::float8 AS cost
      FROM app.sales_doc_types
@@ -25,7 +25,7 @@ export async function getDocTypeTotals(range: DateRange, finalizedOnly: boolean)
 export async function getDoSelection(range: DateRange): Promise<number> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   const [row] = await q<{ value: number }>(
     `SELECT COALESCE(SUM("NET_AMOUNT"), 0)::float8 AS value FROM app.sales_doc_types
      WHERE "DOC_TYPE" IN ('IN-OT','IN-DTS','DO','CR') AND upper("TRANS_STATUS") = 'FINALIZED' AND "DOC_DATE" >= $1::date AND "DOC_DATE" < ($2::date + 1)`,
@@ -40,7 +40,7 @@ export type DepartmentRow = { code: string; name: string; value: number; cost: n
 export async function getDepartmentTotals(range: DateRange, finalizedOnly: boolean): Promise<DepartmentRow[]> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return q<DepartmentRow>(
     `SELECT COALESCE(v."DEPT_CODE", '-') AS code, COALESCE(NULLIF(btrim(d.label), ''), v."DEPT_CODE", 'No department') AS name,
             SUM(v."NET_AMOUNT")::float8 AS value, SUM(v."NET_COST")::float8 AS cost

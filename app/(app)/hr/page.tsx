@@ -2,7 +2,6 @@ import { requireUser } from "@/lib/guard";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { getOverview, getSalesmen } from "@/lib/data";
 import { fmt, MONTHS } from "@/lib/format";
 import { listCompanies } from "@/lib/companies";
 import { listEmployees } from "@/lib/employee-records";
@@ -25,12 +24,9 @@ export default function Page({ searchParams }: { searchParams: Params }) {
 async function Content({ searchParams }: { searchParams: Params }) {
   await connection();
   await requireUser("hr");
-  const overview = getOverview();
-  const [language, { h }, o, team, staff, registry] = await Promise.all([
+  const [language, { h }, staff, registry] = await Promise.all([
     getLanguage(),
     searchParams,
-    overview,
-    overview.then((ov) => getSalesmen(ov.month)),
     listEmployees(),
     listCompanies(),
   ]);
@@ -79,12 +75,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
             </table></div></>
           )}
         </section>
-        <Panel span={6} title={`${translate("Salesmen")} · ${MONTHS[o.month]} ${o.year}`}>
-          <div className="tw compact scroll"><table className="sticky-head">
-            <thead><tr><th>{translate("Name")}</th><th className="n">{translate("Sales (QAR)")}</th><th className="n">{translate("Customers")}</th><th className="n">{translate("Documents")}</th></tr></thead>
-            <tbody>{team.map((m) => <tr key={m.name}><td><span className="who"><span className="avatar">{m.name.split(" ").map((x) => x[0]).join("").slice(0, 2)}</span>{m.name}</span></td><td className="n num">{fmt(m.value)}</td><td className="n num">{m.customers}</td><td className="n num">{fmt(m.docs)}</td></tr>)}</tbody>
-          </table></div>
-        </Panel>
         <Panel span={7} title={`${translate("Joiners and leavers")} · ${year}`}>
           {staff.length ? (
             <div className="tw"><table>

@@ -192,16 +192,13 @@ async function SectorIndicatorsPanel({
   ]);
   const indicators = mergeSalesSectorIndicators(computedIndicators, resolveSectorIndicators(indicatorRows, dept));
   const indMoney = (v: number | undefined) => (v !== undefined ? money(v) : undefined);
-  const indPct = (v: number | undefined) => (v !== undefined ? `${fmt(v, 1)}%` : undefined);
   const sectorKpis: [string, string?][] = [
     ["Van sales", indMoney(indicators.get("van_sales"))],
     ["Key accounts", indMoney(indicators.get("key_accounts"))],
     ["HORECA", indMoney(indicators.get("horeca"))],
     ["Wholesale", indMoney(indicators.get("wholesale"))],
     ["Returns rate", `${fmt(returns.sales ? -returns.creditNotes / returns.sales * 100 : 0, 1)}%`],
-    ["Out-of-stock loss", indMoney(indicators.get("out_of_stock_loss"))],
-    ["Price realisation", indPct(indicators.get("price_realisation"))],
-    ["Promo uplift", indPct(indicators.get("promo_uplift"))],
+    ["Cancelled RV", indMoney(indicators.get("out_of_stock_loss"))],
   ];
   return (
     <Panel span={12} title={`${translate("Sector indicators")} · ${dept ? deptLabel : translate("All")}`}>
@@ -349,7 +346,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
                 <tr style={{ fontWeight: 600 }}><td>{translate("Group total")}</td><td className="n num">{fmt(groupTotal.month)}</td><td className="n num"><Delta a={groupTotal.month} b={groupTotal.lastYearMonth} /></td><td className="n num">{fmt(groupTotal.ytd)}</td><td className="n num"><Delta a={groupTotal.ytd} b={groupTotal.lastYearYtd} /></td></tr>
               </tbody>
             </table></div>
-            <p className="note" style={{ marginTop: 8 }}>QAR. Trading and Distribution is ERP sales; other sectors are the revenue their companies report (Admin → Finance). The cards, monthly chart and target attainment are group figures; the breakdown, manager targets and indicators below are ERP sales only.</p>
           </Panel>
         )}
         <Panel span={12} title={`${translate("Monthly comparison")}: ${years[2]} vs ${years[1]} and ${years[0]}${dept ? " · " + deptLabel : groupSectorName ? " · " + groupSectorName : ""}`}>

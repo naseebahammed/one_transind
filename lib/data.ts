@@ -1,8 +1,9 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { cleanText } from "@/lib/input-validation";
 import { getPeriod } from "@/lib/period";
 import { pg } from "@/lib/pg";
-import { departmentsWithManual, salesWithManual } from "@/lib/manual-sales";
+import { departmentsWithManual, readManualSales, salesWithManual } from "@/lib/manual-sales";
+import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 import { salesTable } from "@/lib/server-config";
 
 // Sales value = IN-DTS and IN-OT invoices plus CR credit notes (already negative), from app.sales_clean: every ERP row of those types, without tax (migrations 023, 033). Data starts 2026-08-09.
@@ -12,10 +13,11 @@ const departments = () => departmentsWithManual();
 const salesSource = () => `${salesWithManual(salesTable())} s`;
 
 export async function hasSalesView(
-  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes",
+  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes" | "app.sales_stats_monthly",
 ): Promise<boolean> {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const { rows: [row] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass($1)::text AS reg`, [view]);
   return Boolean(row?.reg);
 }
@@ -35,6 +37,12 @@ async function dimsSalesSource(): Promise<string> {
 /** Compact daily rollup by customer and brand; falls back to salesTable() if app.sales_customer_daily is not present. */
 async function customerSalesSource(): Promise<string> {
   const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_customer_daily")) ? "app.sales_customer_daily" : salesTable();
+  return `${salesWithManual(base)} s`;
+}
+
+/** Compact daily rollup by salesman, brand, department, category, and doc_type; falls back to salesTable() if app.sales_salesman_daily is not present. */
+async function salesmanSalesSource(): Promise<string> {
+  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 
@@ -74,7 +82,8 @@ type Cust = { id: string; name: string; category: string; group: string; months:
 /** Sales and cost per year and month, all history (full months; only the month still running is partial). */
 async function getHistory(): Promise<Hist[]> {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const table = await summarySalesSource();
   const { rows } = await pg.query<Hist>(
     `SELECT EXTRACT(year FROM "DOC_DATE")::int AS year, EXTRACT(month FROM "DOC_DATE")::int AS month,
@@ -87,7 +96,8 @@ async function getHistory(): Promise<Hist[]> {
 /** The latest month (up to the latest data day) plus the current year's monthly totals; `beforeToDate` is the month before it over the same days. */
 export async function getOverview() {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const [table, { year, month, day, before }] = await Promise.all([summarySalesSource(), getPeriod(salesTable())]);
   const [{ rows }, { rows: [prev] }] = await Promise.all([
     pg.query<Hist>(
@@ -105,7 +115,8 @@ export async function getOverview() {
 /** Brands and their top items for the latest month (up to the latest data day) and the same days of the month before. */
 export async function getOverviewBrands() {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const table = salesSource();
   const { cur, before, day } = await getPeriod(salesTable());
   const curStart = `${cur}-01`, beforeStart = `${before}-01`;
@@ -133,7 +144,8 @@ export async function getOverviewBrands() {
 /** Top customers by year-to-date sales, with monthly series and brand split for the latest month (up to the latest data day). */
 export async function getCustomers(pickYear?: number, pickMonth?: number) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const [table, latest] = await Promise.all([customerSalesSource(), getPeriod(salesTable())]);
   let { year, month, day } = latest;
   // Another month (never later than the latest data) is shown whole, not cut at the latest data day.
@@ -190,9 +202,17 @@ const ymOf = (y: number, m: number) => `${y + Math.floor(m / 12)}-${String((((m 
 /** One month of sales split by a dimension, with cost, credit notes and the previous month's sales. */
 export async function getBreakdown(month: MonthPick, by: Dim, pickYear?: number) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const table = salesSource();
-  const dimTable = by === "dept" ? await summarySalesSource() : by === "brand" || by === "group" ? await dimsSalesSource() : table;
+  const dimTable =
+    by === "dept"
+      ? await summarySalesSource()
+      : by === "brand" || by === "group"
+        ? await dimsSalesSource()
+        : by === "salesman" || by === "category"
+          ? await salesmanSalesSource()
+          : table;
   const { start: safeMonth, months } = pickSpan(month);
   const period = await getPeriod(salesTable()), year = pickYear ?? period.year, days = spanDays(period, month, year);
   const cur = ymOf(year, safeMonth), before = months === 12 ? ymOf(year - 1, 0) : ymOf(year, safeMonth - months), d = DIMENSIONS[by];
@@ -216,7 +236,8 @@ export async function getBreakdown(month: MonthPick, by: Dim, pickYear?: number)
 /** Delivery routes and drivers for one month, from the sales documents (no fleet or warehouse source exists). */
 export async function getRoutes(month: number) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const safeMonth = clampMonth(month);
   const [table, period] = await Promise.all([routeSalesSource(), getPeriod(salesTable())]);
   const { year } = period, days = daysOf(period, safeMonth);
@@ -267,7 +288,8 @@ const LEVELS = {
 /** One level of a drill-down for a month: p = department > brand > item, c = customer group > customer > brand > item. */
 export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[], depts: string[] = [], pickYear?: number) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const table = kind === "c" && path.length <= 1 ? await customerSalesSource() : salesSource();
   const { start: safeMonth, months } = pickSpan(month);
   const safeDepts = depts.map((d) => cleanText(d, 40));
@@ -298,7 +320,8 @@ export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[]
 
 async function getDrillLabel(kind: "p" | "c", depth: number, rawKey: string): Promise<string> {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const safeKey = cleanText(rawKey, 120);
   if (!safeKey || safeKey === "-") return safeKey || "-";
   if (kind === "p" && depth === 0) {
@@ -335,7 +358,8 @@ export async function getDrillLabels(_month: MonthPick, kind: "p" | "c", path: s
 /** Monthly sales per year (all years), optionally for a list of departments (one department, or all of a sector's). */
 export async function getMonthly(depts: string[] = []) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const safeDepts = depts.map((d) => cleanText(d, 40));
   if (!safeDepts.length) return (await getHistory()).map(({ year, month, value }) => ({ year, month, value }));
   const table = await summarySalesSource();
@@ -348,7 +372,8 @@ export async function getMonthly(depts: string[] = []) {
 /** Department list with year-to-date sales, cost and previous-year YTD up to the same day of the latest month. */
 export async function getSectors() {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const [table, { year, month, day }] = await Promise.all([summarySalesSource(), getPeriod(salesTable())]);
   const thisYear = `s."DOC_DATE" >= make_date(($1)::int,1,1)`;
   const { rows } = await pg.query<{ key: string; label: string; value: number; cost: number; lastYear: number }>(
@@ -364,22 +389,44 @@ export async function getSectors() {
 /** Per group or brand: sales, cost, items and customers for one month. */
 export async function getStats(month: MonthPick, by: "group" | "brand", pickYear?: number) {
   "use cache";
-  cacheLife("hours");
-  const table = salesSource();
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const { start: safeMonth, months } = pickSpan(month);
   const period = await getPeriod(salesTable()), year = pickYear ?? period.year;
+  const monthStart = ymOf(year, safeMonth);
+  // Single-month reads hit the tiny pre-aggregated app.sales_stats_monthly view instead of scanning ~8M sales_clean rows.
+  if (months === 1 && salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_stats_monthly"))) {
+    const { rows } = await pg.query<{ key: string; value: number; cost: number; items: number; customers: number }>(
+      `SELECT key AS key, value::float8 AS value, cost::float8 AS cost, items::int AS items, customers::int AS customers
+       FROM app.sales_stats_monthly WHERE month = $1::date AND kind = $2 ORDER BY value DESC`,
+      [monthStart, by],
+    );
+    const ymPrefix = monthStart.slice(0, 7);
+    const manual = readManualSales().filter((r) => r.date.startsWith(ymPrefix));
+    if (manual.length) {
+      const mVal = manual.reduce((a, r) => a + r.value, 0);
+      const mCost = manual.reduce((a, r) => a + r.cost, 0);
+      const dash = rows.find((r) => r.key === "-");
+      if (dash) { dash.value += mVal; dash.cost += mCost; }
+      else rows.push({ key: "-", value: mVal, cost: mCost, items: 0, customers: 0 });
+      rows.sort((a, b) => b.value - a.value);
+    }
+    return rows;
+  }
+  const table = salesSource();
   const col = by === "group" ? `COALESCE("GROUP_NAME",'-')` : `COALESCE("BRAND",'-')`;
   const { rows } = await pg.query<{ key: string; value: number; cost: number; items: number; customers: number }>(
     `SELECT ${col} AS key, SUM("NET_AMOUNT")::float8 AS value, SUM("NET_COST")::float8 AS cost,
             COUNT(DISTINCT "ITEM_CODE")::int AS items, COUNT(DISTINCT "CUST_NO")::int AS customers
-     FROM ${table} WHERE ${inMonth('"DOC_DATE"', "$1", spanDays(period, month, year), months)} GROUP BY 1 ORDER BY value DESC`, [ymOf(year, safeMonth)]);
+     FROM ${table} WHERE ${inMonth('"DOC_DATE"', "$1", spanDays(period, month, year), months)} GROUP BY 1 ORDER BY value DESC`, [monthStart]);
   return rows;
 }
 
 /** Salesmen with sales for one month. */
 export async function getSalesmen(month: number) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const table = salesSource();
   const safeMonth = clampMonth(month);
   const period = await getPeriod(salesTable()), { year } = period;
@@ -392,7 +439,8 @@ export async function getSalesmen(month: number) {
 /** Total sales and credit notes for one period, optionally narrowed to a list of department codes. */
 export async function getSalesReturns(month: MonthPick, depts: string[] = [], pickYear?: number) {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const { start: safeMonth, months } = pickSpan(month);
   const safeDepts = depts.map((d) => cleanText(d, 40));
   const [table, period] = await Promise.all([summarySalesSource(), getPeriod(salesTable())]);

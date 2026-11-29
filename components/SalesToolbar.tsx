@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LANGUAGE_COOKIE, translator, type Language } from "@/lib/i18n";
 import { setLanguageAction } from "@/lib/language-action";
@@ -20,6 +21,16 @@ export function SalesToolbar({ sectors, language }: { sectors: { key: string; na
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   }, [language]);
 
+  // On phones the language button lives in the account card (slot in the layout), not the top bar.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 640px)");
+    const update = () => setSlot(query.matches ? document.getElementById("rail-language-slot") : null);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
   const chooseLanguage = () => {
     const next: Language = language === "ar" ? "en" : "ar";
     document.cookie = `${LANGUAGE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
@@ -29,6 +40,19 @@ export function SalesToolbar({ sectors, language }: { sectors: { key: string; na
       await setLanguageAction(next);
     });
   };
+
+  const languageButton = (
+    <button
+      className="btn"
+      type="button"
+      disabled={pending}
+      aria-busy={pending}
+      onClick={chooseLanguage}
+      style={pending ? { opacity: 0.7 } : undefined}
+    >
+      {language === "ar" ? "English" : "العربية"}
+    </button>
+  );
 
   return (
     <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -48,16 +72,7 @@ export function SalesToolbar({ sectors, language }: { sectors: { key: string; na
           {sectorPending && <span className="ctl-spin" aria-hidden="true" />}
         </label>
       )}
-      <button
-        className="btn"
-        type="button"
-        disabled={pending}
-        aria-busy={pending}
-        onClick={chooseLanguage}
-        style={pending ? { opacity: 0.7 } : undefined}
-      >
-        {language === "ar" ? "English" : "العربية"}
-      </button>
+      {slot ? createPortal(languageButton, slot) : languageButton}
     </div>
   );
 }

@@ -1,12 +1,18 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { validateSqlTableIdentifier } from "@/lib/input-validation";
 import { periodOf } from "@/lib/period-calc";
 import { pg } from "@/lib/pg";
+import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 
 async function maxDate(tableIdentifier: string) {
   "use cache";
-  cacheLife("hours");
-  const safeTable = validateSqlTableIdentifier(tableIdentifier);
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
+  let safeTable = validateSqlTableIdentifier(tableIdentifier);
+  if (safeTable === "app.sales_clean") {
+    const { rows: [view] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass('app.sales_daily')::text AS reg`);
+    if (view?.reg) safeTable = "app.sales_daily";
+  }
   const { rows: [mx] } = await pg.query<{ d: string | null }>(`SELECT MAX("DOC_DATE")::text AS d FROM ${safeTable}`);
   return mx.d;
 }

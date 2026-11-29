@@ -33,14 +33,20 @@ export async function TenancyPanels() {
           <tfoot><tr><td>{translate("Total")}</td><td className="n num">{total((s) => s.total)}</td><td className="n num">{total((s) => s.occupied)}</td><td className="n num">{share(total((s) => s.occupied), total((s) => s.total))}</td><td className="n num">{total((s) => s.vacant)}</td>
             <td className="n num">{total((s) => within(s, 30))}</td><td className="n num">{total((s) => within(s, 60))}</td><td className="n num">{total((s) => within(s, 90))}</td></tr></tfoot>
         </table></div>
-        <p className="note" style={{ marginTop: 8 }}>Ending counts are units whose contract ends within that many days; the 60-day and 90-day columns include the earlier ones. A unit whose contract end date has passed but still has a tenant listed counts as occupied and is listed below as "Contract ended".</p>
       </Panel>
       {!!attention.length && (
         <Panel span={12} title={translate("Empty and upcoming-empty units")} src={translate("Empty now, contract ended, and ending within 60 days")}>
+          <input type="checkbox" id="tenancy-more" className="more-toggle" />
           <div className="tw"><table>
-            <thead><tr><th>{translate("Building")}</th><th>{translate("Unit")}</th><th>{translate("Status")}</th><th>{translate("Tenant")}</th><th>{translate("Contract end")}</th><th className="n">{translate("Rent / month (QAR)")}</th></tr></thead>
-            <tbody>{attention.map((r) => <tr key={`${r.building}|${r.unit}|${r.status}`}><td>{r.building}</td><td>{r.unit}</td><td>{r.status}</td><td>{r.tenant || "—"}</td><td>{r.end || "—"}</td><td className="n num">{r.rent ? fmt(r.rent) : "—"}</td></tr>)}</tbody>
+            <thead><tr><th>{translate("Building")}</th><th>{translate("Unit")}</th><th>{translate("Status")}</th><th className="mob-hide">{translate("Tenant")}</th><th className="mob-hide">{translate("Contract end")}</th><th className="n">{translate("Rent / month (QAR)")}</th></tr></thead>
+            <tbody>{attention.map((r) => <tr key={`${r.building}|${r.unit}|${r.status}`} className={r.order === -1 ? undefined : "mob-hide"}><td>{r.building}</td><td>{r.unit}</td><td>{r.status}</td><td className="mob-hide">{r.tenant || "—"}</td><td className="mob-hide">{r.end || "—"}</td><td className="n num">{r.rent ? fmt(r.rent) : "—"}</td></tr>)}</tbody>
           </table></div>
+          {attention.some((r) => r.order !== -1) && (
+            <>
+              <label htmlFor="tenancy-more" className="btn more-btn more-show">{translate("Show more")}</label>
+              <label htmlFor="tenancy-more" className="btn more-btn more-reset">{translate("Reset")}</label>
+            </>
+          )}
         </Panel>
       )}
     </>

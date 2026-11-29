@@ -2,7 +2,6 @@
 import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { cleanText, isValidFigureAmount, parsePositiveIntId } from "@/lib/input-validation";
 import { inspectWorkbookArchive, sanitizeUploadFileName } from "@/lib/upload-security";
-import { revalidatePath } from "next/cache";
 import { listAccounts } from "@/lib/accounts";
 import { branchOf } from "@/lib/branches";
 import { getCompany } from "@/lib/companies";

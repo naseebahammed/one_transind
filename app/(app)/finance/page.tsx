@@ -75,7 +75,7 @@ async function ReceivablesAgingPanel({
   const ar = await arPromise;
   const translate = translator(language);
   return (
-    <Panel span={6} title={translate("Receivables aging")} src={ar ? `${ar.sourceLabel} · ${translate("As of")} ${ar.latestAsOf}` : undefined}>
+    <Panel span={6} title={translate("Receivables aging")} src={ar ? `${translate("As of")} ${ar.latestAsOf}` : undefined}>
       {ar ? (
         <HBars
           rows={[
@@ -118,7 +118,7 @@ async function DepartmentRevenuePanel({
             <tr key={s.key}>
               <td>{s.label}</td>
               <td className="n num">{fmt(s.value / 1e6, 1)}</td>
-              <td className={`n${target !== undefined ? " num" : ""}`}>{target !== undefined ? fmt(target / 1e6, 1) : <NotConnected label={translate("Not connected")} />}</td>
+              <td className="n num">{fmt((target ?? 0) / 1e6, 1)}</td>
             </tr>
           );
         })}</tbody>
@@ -148,7 +148,7 @@ async function OverdueInvoicesPanel({
   const ar = await arPromise;
   const translate = translator(language);
   return (
-    <Panel span={7} title={translate("Overdue invoices")} src={ar?.overdueInvoices.length ? `${ar.sourceLabel} · QAR` : undefined}>
+    <Panel span={7} title={translate("Overdue invoices")} src={ar?.overdueInvoices.length ? "QAR" : undefined}>
       <div className="tw compact scroll"><table className="sticky-col sticky-head">
         <thead><tr><th>{translate("Invoice")}</th><th>{translate("Account")}</th><th>{translate("Due")}</th><th className="n">{translate("Amount")}</th><th className="n">{translate("Balance")}</th><th>{translate("Status")}</th></tr></thead>
         <tbody>
@@ -264,7 +264,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
               );
             })}</tbody>
           </table></div>
-          <p className="note" style={{ marginTop: 8 }}><Link href="/finance/pnl" className="btn" style={{ textDecoration: "none" }}>{translate("Monthly P&L by company →")}</Link></p>
+          <p className="note" style={{ marginTop: 16 }}><Link href="/finance/pnl" className="btn" style={{ textDecoration: "none" }}>{translate("Monthly P&L by company →")}</Link></p>
         </Panel>
         <Suspense fallback={<PanelSkeleton span={6} height={200} />}>
           <ReceivablesAgingPanel arPromise={arPromise} language={language} />

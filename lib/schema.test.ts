@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "057_company_sales_projects");
+  assert.equal(LATEST_MIGRATION_ID, "058_sales_stats_monthly");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -461,4 +461,15 @@ test("migrate applies 057_company_sales_projects additively: one table keyed by 
   assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS app.company_sales_projects("));
   assert.match(sql, /PRIMARY KEY\(company_id, period, dept_code\)/);
   assert.doesNotMatch(sql, /\b(DROP|TRUNCATE|ALTER)\b|DELETE\s+FROM|\bUPDATE\b/i); // ON DELETE CASCADE on the company link is expected
+});
+
+test("migrate applies 058_sales_stats_monthly additively: monthly group and brand stats view with unique index for concurrent refresh", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "058_sales_stats_monthly");
+  const record = executed.find((step) => step.params?.[0] === "058_sales_stats_monthly");
+  assert.ok(record, "expected 058 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_stats_monthly AS/);
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS sales_stats_monthly_uniq ON app\.sales_stats_monthly\(month, kind, key\)/);
+  assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
 });

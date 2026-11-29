@@ -1,7 +1,8 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { cleanText } from "@/lib/input-validation";
 import { roundMoney } from "@/lib/money";
 import { pg } from "@/lib/pg";
+import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 import { salesTable } from "@/lib/server-config";
 
 // Read straight from the ERP: open invoices per customer (TC outstanding is the "Account Receivable - SALESMAN" part of this table) and invoices reserved but not yet converted to a delivery order.
@@ -57,7 +58,8 @@ export async function getReceivables(customer: string) {
 
 async function hasCustomerDailyView(): Promise<boolean> {
   "use cache";
-  cacheLife("hours");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("days");
   const { rows: [row] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass('app.sales_customer_daily')::text AS reg`);
   return Boolean(row?.reg);
 }
@@ -65,7 +67,8 @@ async function hasCustomerDailyView(): Promise<boolean> {
 /** The customers who owe the most past their due date. Grouped by customer name, so a customer with several codes is one row. Credits and payments on account are netted in. With `group`, only customers of that customer group (as named in the sales data). */
 export async function getOutstandingByCustomer(limit = 50, group?: string) {
   "use cache";
-  cacheLife("minutes");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("hours");
   const safeLimit = Math.min(200, Math.max(1, Number.isFinite(limit) ? Math.trunc(limit) : 50));
   const safeGroup = group ? cleanText(group, 120) : "";
   if (!safeGroup) {
@@ -106,7 +109,8 @@ function erpOverdueStatus(daysOverdue: number): string {
 /** Group-wide ERP Trading open receivables, 5-bucket aging, and top overdue invoices. Safely returns connected=false when the ERP view does not exist (e.g. staging). */
 export async function getGroupErpReceivables(overdueLimit = 25): Promise<GroupErpReceivables> {
   "use cache";
-  cacheLife("minutes");
+  cacheTag(SALES_CACHE_TAG);
+  cacheLife("hours");
   const safeLimit = Math.min(100, Math.max(1, Number.isFinite(overdueLimit) ? Math.trunc(overdueLimit) : 25));
   const { rows: [probe] } = await pg.query<{ reg: string | null; today: string }>(
     `SELECT to_regclass('public.glas_food_cust_oustanding_inv')::text AS reg, to_char(current_date, 'YYYY-MM-DD') AS today`,

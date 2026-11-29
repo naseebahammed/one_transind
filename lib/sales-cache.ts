@@ -10,35 +10,35 @@ import { querySalesDepartmentTargets, querySalesSectorIndicators, SALES_CACHE_TA
 export async function loadCachedPeriodTracking(periodIso: string) {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return queryPeriodTracking(periodIso);
 }
 
 export async function loadCachedComputedSalesIndicators(month: number, departmentCode = "", departmentLabel = "") {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return queryComputedSalesIndicators(month, departmentCode, departmentLabel);
 }
 
 export async function loadCachedEffectiveDepartmentTargets(year: number) {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return queryEffectiveDepartmentTargets(year);
 }
 
 export async function loadCachedSalesDepartmentTargets(year: number) {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return querySalesDepartmentTargets(year);
 }
 
 export async function loadCachedSalesSectorIndicators(period: string) {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return querySalesSectorIndicators(period);
 }
 

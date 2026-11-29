@@ -50,7 +50,7 @@ export const SALES_INDICATORS = [
   ["key_accounts", "Key accounts", "QAR"],
   ["horeca", "HORECA", "QAR"],
   ["wholesale", "Wholesale", "QAR"],
-  ["out_of_stock_loss", "Out-of-stock loss", "QAR"],
+  ["out_of_stock_loss", "Cancelled RV", "QAR"],
   ["price_realisation", "Price realisation", "%"],
   ["promo_uplift", "Promo uplift", "%"],
 ] as const;

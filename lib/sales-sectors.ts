@@ -7,7 +7,7 @@ type Override = { code: string; label: string | null; hidden: number; sector: st
 export async function listOverrides() {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   return q<Override>("SELECT code, label, hidden, sector FROM app.sales_departments");
 }
 
@@ -15,7 +15,7 @@ export async function listOverrides() {
 export async function getSalesSectors(all = false) {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
-  cacheLife("hours");
+  cacheLife("days");
   const [overrides, sectors] = await Promise.all([listOverrides(), getSectors()]);
   const ov = new Map(overrides.map((o) => [o.code, o]));
   return sectors

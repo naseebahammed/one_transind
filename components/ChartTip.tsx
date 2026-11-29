@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -150,6 +151,20 @@ export function ChartTip({ children }: { children: ReactNode }) {
     setState((prev) => (prev?.mode === "hover" ? null : prev));
   };
 
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const items = Array.from(wrap.querySelectorAll<Element>("a[href]:has(.chit), .chit[tabindex='0']"));
+    if (items.length < 2) return;
+    const current = (e.target as Element).closest?.("a[href]:has(.chit), .chit[tabindex='0']");
+    const idx = current ? items.indexOf(current) : -1;
+    if (idx === -1) return;
+    e.preventDefault();
+    const next = items[(idx + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length];
+    if (next instanceof HTMLElement || next instanceof SVGElement) next.focus();
+  };
+
   const onClick = (e: MouseEvent) => {
     if (pointerTypeRef.current !== "touch") return;
     if ((e.target as Element).closest?.(".ctip-pinned")) return;
@@ -190,6 +205,7 @@ export function ChartTip({ children }: { children: ReactNode }) {
       onPointerLeave={onPointerLeave}
       onFocus={onFocus}
       onBlur={onBlur}
+      onKeyDown={onKeyDown}
       onClick={onClick}
     >
       {children}

@@ -31,7 +31,7 @@ const ARABIC: Record<string, string> = {
   "HORECA": "الفنادق والمطاعم",
   "Wholesale": "الجملة",
   "Returns rate": "نسبة المرتجعات",
-  "Out-of-stock loss": "خسارة نفاد المخزون",
+  "Cancelled RV": "RV الملغاة",
   "Price realisation": "تحقق الأسعار",
   "Promo uplift": "أثر العروض الترويجية",
   "Sectors": "القطاعات",
@@ -153,6 +153,8 @@ const ARABIC: Record<string, string> = {
   "Top": "أعلى",
   "by YTD sales": "حسب مبيعات السنة حتى الآن",
   "Show all": "عرض الكل",
+  "Show more": "عرض المزيد",
+  "Reset": "إعادة تعيين",
   "Outstanding by customer": "المستحقات حسب العميل",
   "QAR, top 50 by overdue amount": "QAR، أعلى 50 حسب المبلغ المتأخر",
   "vs previous month": "مقابل الشهر السابق",
@@ -354,6 +356,7 @@ const ARABIC: Record<string, string> = {
   "Go to dashboard": "العودة إلى لوحة المجموعة",
   "No data for this period": "لا توجد بيانات لهذه الفترة",
   "Show less": "عرض أقل",
+  "Retry": "إعادة المحاولة",
 };
 
 export function translator(language: Language) {

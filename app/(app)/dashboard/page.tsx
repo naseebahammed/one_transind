@@ -54,7 +54,6 @@ async function ReceivablesKpi({
       label={translate("Receivables outstanding")}
       value={ar ? money(ar.total) : <NotConnected label={translate("Not connected")} />}
       unit={ar ? "QAR" : undefined}
-      delta={ar ? ar.sourceLabel : undefined}
       up
       href={canFinance ? "/finance" : undefined}
     />
@@ -183,7 +182,7 @@ async function FollowUpPanel({
       <div className="tw"><table><tbody>
         <tr>
           <td><span className="chip bad">{translate("Over 90 days")}</span></td>
-          <td>{translate("Receivables")}{ar ? ` · ${ar.sourceLabel}` : ""}</td>
+          <td>{translate("Receivables")}</td>
           <td className={`n${ar ? " num" : ""}`}>{ar ? `${money(ar.over90)} QAR` : <NotConnected label={notConnectedLabel} />}</td>
           <td className="n">
             {canFinance && (
@@ -280,11 +279,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const isTradingDrill = path[0] === SECTOR.trading;
   const rows: DrillRow[] = path.length === 0
     ? adminSectors.map(([k, name]) => {
-        if (k === SECTOR.trading) return { key: k, label: name, sub: "ERP daily sales", value: erp.value, lastMonth: o.beforeToDate, lastYear: 0, twoYearsAgo: 0, cost: 0, units: 0 };
+        if (k === SECTOR.trading) return { key: k, label: name, sub: "", value: erp.value, lastMonth: o.beforeToDate, lastYear: 0, twoYearsAgo: 0, cost: 0, units: 0 };
         const cos = sectorCompanies(k).map(companyRow);
         const total = (f: keyof DrillRow) => sum(cos.map((r) => r[f] as number));
         return { key: k, label: name, sub: `${cos.length} companies`, value: total("value"), lastMonth: total("lastMonth"), lastYear: total("lastYear"), twoYearsAgo: total("twoYearsAgo"), cost: 0, units: 0 };
-      }).filter((r) => !r.sub.startsWith("0 ")).sort((x, y) => y.value - x.value)
+      }).filter((r) => !r.sub?.startsWith("0 ")).sort((x, y) => y.value - x.value)
     : isTradingDrill ? [] : sectorCompanies(path[0]).map(companyRow);
   const labels = path.length ? [adminSectors.find(([k]) => k === path[0])?.[1] ?? path[0]] : [];
   // Revenue by sector, January to the latest month: the sum of each sector's companies, matching group monthly revenue.

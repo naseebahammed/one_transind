@@ -46,7 +46,7 @@ async function RouteKpis({
           delta={manualOutlets == null ? `${translate("Delivered")} · ${label}` : undefined}
         />
       )}
-      {d.activeDrivers > 0 && <Kpi label={translate("Active drivers")} value={fmt(d.activeDrivers)} delta={`${translate("ERP sales")} · ${label}`} />}
+      {d.activeDrivers > 0 && <Kpi label={translate("Active drivers")} value={fmt(d.activeDrivers)} delta={label} />}
     </>
   );
 }
@@ -71,7 +71,7 @@ async function PendingDeliveryPanels({ pendingPromise, language }: { pendingProm
   return (
     <>
       {[[translate("Pending delivery by salesman"), translate("Salesman"), pending.bySalesman], [translate("Pending delivery by driver"), translate("Driver"), pending.byDriver]].map(([title, head, rows]) => (
-        <Panel key={String(title)} span={6} title={title as string} src={translate("ERP · invoices not yet converted to a delivery order")}>
+        <Panel key={String(title)} span={6} title={title as string} src={translate("Invoices not yet converted to a delivery order")}>
           <div className="tw compact"><table>
             <thead><tr><th>{head as string}</th><th className="n">{translate("Invoices")}</th><th className="n">{translate("Oldest (days)")}</th><th className="n">{translate("Value (QAR)")}</th></tr></thead>
             <tbody>{(rows as typeof pending.bySalesman).map((r) => <tr key={r.name}><td>{r.name}</td><td className="n num">{fmt(r.invoices)}</td><td className="n num">{fmt(r.oldestDays)}</td><td className="n num">{money(r.value)}</td></tr>)}</tbody>

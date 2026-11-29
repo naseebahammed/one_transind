@@ -13,6 +13,7 @@ const ROLLUPS = [
   "app.sales_salesman_daily",
   "app.sales_doc_routes",
   "app.sales_doc_types",
+  "app.sales_stats_monthly",
 ];
 for (const view of ROLLUPS) {
   const { rows: [exists] } = await c.query("SELECT to_regclass($1)::text AS reg", [view]);
@@ -30,3 +31,4 @@ for (const view of ROLLUPS) {
   }
 }
 await c.end();
+console.log("Done. To refresh and pre-warm the app's cached sales queries immediately, click 'Warm cache' in /admin/data-status.");

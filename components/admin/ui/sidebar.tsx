@@ -188,6 +188,8 @@ function Sidebar({
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+              // Solid colour set directly so the drawer can never render see-through.
+              backgroundColor: "var(--sidebar, #0d1430)",
             } as React.CSSProperties
           }
           side={side}

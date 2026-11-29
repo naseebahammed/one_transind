@@ -123,6 +123,16 @@ export function FollowMode() {
   // Refresh the online list immediately when opening the Follow/Invite picker.
   useEffect(() => { if (picking) void call(); }, [picking, call]);
 
+  // On phones the Follow/Invite buttons live inside the account card (the slot in the layout), not the top bar.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 640px)");
+    const update = () => setSlot(query.matches ? document.getElementById("rail-follow-slot") : null);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
   // Close the navbar dropdown when clicking outside or pressing Escape.
   useEffect(() => {
     if (!picking) return;
@@ -212,11 +222,9 @@ export function FollowMode() {
     )
     : null;
 
-  return (
-    <>
-      {overlays}
-      {!following && (
-        <div ref={navRef} style={{ position: "relative", display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+  const popover: React.CSSProperties = slot ? { ...POPOVER, position: "static", minWidth: 0, maxWidth: "none", width: "100%" } : POPOVER;
+  const controls = !following && (
+        <div ref={navRef} style={{ position: "relative", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {!requested && (
             <button type="button" className="btn" onClick={() => setPicking((open) => (open === "follow" ? null : "follow"))} aria-expanded={picking === "follow"}>
               {picking === "follow" ? "Close" : `Follow someone${online.length ? ` · ${online.length} online` : ""}`}
@@ -227,7 +235,7 @@ export function FollowMode() {
           </button>
 
           {picking === "follow" && !requested && (
-            <div style={POPOVER}>
+            <div style={popover}>
               {online.length === 0 ? <span>No one else is online.</span> : (
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <select value={choice} onChange={(event) => setChoice(event.target.value)} aria-label="Person to follow" style={{ flex: 1, minWidth: 140, background: "var(--bg)", color: "var(--ink)", border: "1px solid var(--line-strong)", borderRadius: 8, padding: "6px 8px" }}>
@@ -241,7 +249,7 @@ export function FollowMode() {
           )}
 
           {picking === "invite" && (
-            <div style={POPOVER}>
+            <div style={popover}>
               {invitable.length === 0 ? <span>No one else is available to invite.</span> : (
                 <>
                   <div style={{ display: "grid", gap: 6 }}>
@@ -269,7 +277,12 @@ export function FollowMode() {
             </div>
           )}
         </div>
-      )}
+  );
+
+  return (
+    <>
+      {overlays}
+      {slot ? createPortal(controls, slot) : controls}
     </>
   );
 }

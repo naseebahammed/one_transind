@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 // code is the short department code stored in the sales table (its columns are short varchar); department is the name shown.
@@ -7,13 +7,18 @@ type ManualSale = { date: string; code: string; department: string; value: numbe
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
+let cachedFile: { file: string; mtimeMs: number; rows: ManualSale[] } | null = null;
+
 /** Sales typed in by hand for departments the ERP does not carry (data/manual-sales.json). Bad rows throw, so a typo never reaches SQL. */
 export function readManualSales(): ManualSale[] {
   const file = path.join(process.cwd(), "data", "manual-sales.json");
+  const { mtimeMs } = statSync(file);
+  if (cachedFile && cachedFile.file === file && cachedFile.mtimeMs === mtimeMs) return cachedFile.rows;
   const rows: ManualSale[] = JSON.parse(readFileSync(file, "utf8"));
   for (const r of rows) {
     if (!DATE.test(r.date) || !r.code?.trim() || !r.department?.trim() || !Number.isFinite(r.value) || !Number.isFinite(r.cost)) throw new Error(`Bad row in manual-sales.json: ${JSON.stringify(r)}`);
   }
+  cachedFile = { file, mtimeMs, rows };
   return rows;
 }
 

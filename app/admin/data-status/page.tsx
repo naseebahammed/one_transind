@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Check, Minus, X } from "lucide-react";
+import { Check, Minus, RefreshCw, X } from "lucide-react";
 import { Page } from "@/components/admin/Page";
 import { PrintButton } from "@/components/admin/PrintButton";
+import { SaveButton } from "@/components/admin/SaveButton";
 import { Button } from "@/components/admin/ui/button";
 import { Card } from "@/components/admin/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/admin/ui/table";
@@ -10,6 +11,7 @@ import { monthStatuses, type FigureSection } from "@/lib/company-data";
 import { listAllFilledMonths } from "@/lib/company-figures";
 import { listUploadMonths, UPLOADS } from "@/lib/upload-months";
 import { link } from "@/lib/url";
+import { refreshAndWarmSalesCache } from "./actions";
 
 type Search = Promise<{ year?: string }>;
 // ok: complete, part: some months missing, none: nothing on file, na: not required for this company.
@@ -39,6 +41,12 @@ export default function DataStatus({ searchParams }: { searchParams: Search }) {
       description="What each company must provide, and what has been added so far."
       action={
         <div className="flex items-center gap-2">
+          <form action={refreshAndWarmSalesCache}>
+            <SaveButton variant="outline" size="sm" pendingLabel="Warming…" savedLabel="Cache warm">
+              <RefreshCw className="size-3.5" />
+              Warm cache
+            </SaveButton>
+          </form>
           <Button asChild variant="outline" size="sm"><Link href="/admin/manual-entry">Manual data entry</Link></Button>
           <PrintButton />
         </div>
