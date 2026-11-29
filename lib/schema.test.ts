@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "056_sales_reports");
+  assert.equal(LATEST_MIGRATION_ID, "057_company_sales_projects");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -450,4 +450,15 @@ test("migrate applies 056_sales_reports additively: four tables keyed by month",
   const sql = executed[executed.indexOf(record) - 1].sql;
   for (const table of ["brand_sales", "manager_sales", "manager_daily", "manager_tracking"]) assert.ok(sql.includes(`CREATE TABLE IF NOT EXISTS app.${table}(`), table);
   assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
+});
+
+test("migrate applies 057_company_sales_projects additively: one table keyed by company, month and department", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "057_company_sales_projects");
+  const record = executed.find((step) => step.params?.[0] === "057_company_sales_projects");
+  assert.ok(record, "expected 057 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.ok(sql.includes("CREATE TABLE IF NOT EXISTS app.company_sales_projects("));
+  assert.match(sql, /PRIMARY KEY\(company_id, period, dept_code\)/);
+  assert.doesNotMatch(sql, /\b(DROP|TRUNCATE|ALTER)\b|DELETE\s+FROM|\bUPDATE\b/i); // ON DELETE CASCADE on the company link is expected
 });

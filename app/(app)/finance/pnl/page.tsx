@@ -8,6 +8,7 @@ import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { keyFor, loadReports, plRows, report, years, type ReportRow } from "@/lib/reports";
 import { listCompanies } from "@/lib/companies";
+import { SECTOR } from "@/lib/org";
 import { CompanySelect } from "@/components/CompanySelect";
 import { YearSelect } from "@/components/YearSelect";
 import { Kpi, Panel } from "@/components/ui";
@@ -27,7 +28,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   await requireUser("finance");
   const translate = translator(await getLanguage());
   const [reports, { company, year }, all] = await Promise.all([loadReports(), searchParams, listCompanies()]);
-  const companies = all.filter((c) => c.active && !c.hidden && years(reports, keyFor(c)).length);
+  const companies = all.filter((c) => c.active && !c.hidden && c.sector !== SECTOR.trading && years(reports, keyFor(c)).length);
   // No (or unknown) choice means all companies.
   const selected = companies.find((c) => String(c.id) === company);
   if (!companies.length) return <p className="empty">No P&amp;L has been loaded for any company yet.</p>;
@@ -47,7 +48,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
         <CompanySelect companies={companies} value={selected?.id ?? "all"} base="/finance/pnl" allLabel={translate("All companies")} />
         <YearSelect years={ys} value={picked} base={link("/finance/pnl", { company: selected ? String(selected.id) : "all" })} />
-        <Link href="/finance" className="btn primary" style={{ marginLeft: "auto", textDecoration: "none" }}>{translate("← Finance")}</Link>
+        <Link href="/finance/pnl-trading" className="btn" style={{ marginLeft: "auto", textDecoration: "none" }}>Transind Trading P&amp;L →</Link>
+        <Link href="/finance" className="btn primary" style={{ textDecoration: "none" }}>{translate("← Finance")}</Link>
       </div>
       <div className="kpis" style={{ marginBottom: 12 }}>
         <Kpi label={`${translate("Revenue")} ${picked}`} value={`${fmt(revenue / 1e6, 2)} M`} />

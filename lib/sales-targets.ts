@@ -85,6 +85,17 @@ export async function saveSalesDepartmentTarget(code: string, period: string, ta
   );
 }
 
+/** Saves January to December of one year in a single statement, so a failure cannot leave a half-saved year. */
+export async function saveSalesDepartmentYearTargets(code: string, year: number, targets: number[]) {
+  const { q } = await db();
+  await q(
+    `INSERT INTO app.sales_department_targets(code, period, target)
+     SELECT $1, make_date($2::int, m, 1), t FROM unnest($3::int[], $4::numeric[]) AS x(m, t)
+     ON CONFLICT (code, period) DO UPDATE SET target = EXCLUDED.target, updated = now()`,
+    [code, year, targets.map((_, i) => i + 1), targets.map(roundMoney)],
+  );
+}
+
 export async function deleteSalesDepartmentTarget(code: string, period: string) {
   const { q } = await db();
   await q("DELETE FROM app.sales_department_targets WHERE code = $1 AND period = $2::date", [code, period]);

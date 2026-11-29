@@ -13,6 +13,7 @@ import {
   saveManualSalesIndicatorsAction,
   saveManualSalesTargetAction,
   saveManualUnitTypesAction,
+  saveTradingTargetsAction,
   type ManualActionState,
 } from "@/app/admin/manual-entry/actions";
 import { Button } from "@/components/admin/ui/button";
@@ -434,6 +435,36 @@ export function ManualSalesTargetForm({
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save department target"}</Button>
+        <StatusBanner state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function TradingTargetForm({ year, years, saved }: { year: number; years: number[]; saved: number[] }) {
+  const [state, action, pending] = useActionState<ManualActionState, FormData>(saveTradingTargetsAction, {});
+
+  return (
+    <form action={action} className="grid gap-4">
+      <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+        <Field label="Year">
+          <NativeSelect name="year" defaultValue={String(year)}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="MGMT target, January to December (QAR)" hint="Paste the 12 monthly values from a spreadsheet row, separated by spaces or tabs.">
+          <textarea
+            name="targets"
+            required
+            rows={2}
+            defaultValue={saved.join(" ")}
+            placeholder="28,202,000 27,942,000 23,639,000 ..."
+            className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm tabular-nums"
+          />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save Trading target"}</Button>
         <StatusBanner state={state} />
       </div>
     </form>

@@ -9,6 +9,8 @@ import { getDoSelection } from "@/lib/doc-type-report";
 import { monthRange } from "@/lib/doc-type-report-helpers";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
+import { SECTOR } from "@/lib/org";
+import { listSalesDepartmentTargets } from "@/lib/sales-targets";
 import { Drill } from "@/components/Drill";
 import { MonthSelect } from "@/components/MonthSelect";
 import { YearSelect } from "@/components/YearSelect";
@@ -37,28 +39,39 @@ async function SalesKpi({ deptPromise, mn, language }: { deptPromise: DeptPromis
 
 async function DoSalesKpi({ doSalesPromise, deptPromise, mn, language }: { doSalesPromise: Promise<number>; deptPromise: DeptPromise; mn: string; language: Language }) {
   // Finalized DO selection minus posted sales = what is finalized but not yet delivered and posted.
-  const doSales = (await doSalesPromise) - sum((await deptPromise).rows.map((r) => r.value));
-  const translate = translator(language);
-  return <Kpi label={`${translate("DO Sales (Finalized - Yet to Deliver & Post)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} delta={fmt(doSales)} up />;
-}
-
-async function MarginAndCustomersKpis({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
-  const dept = await deptPromise;
-  const tot = sum(dept.rows.map((r) => r.value)), cost = sum(dept.rows.map((r) => r.cost));
-  const active = dept.customers;
+  const total = await doSalesPromise;
+  const doSales = total - sum((await deptPromise).rows.map((r) => r.value));
   const translate = translator(language);
   return (
     <>
-      <Kpi label={translate("Gross margin")} value={`${fmt(mPct(tot, cost), 1)}%`} delta={`${translate("Cost")}: ${fmt(cost / 1e6, 2)} M`} up />
-      <Kpi label={translate("Active customers")} value={fmt(active)} delta={`${translate("Avg per customer")}: ${fmt(active ? tot / active : 0)}`} up />
+      <Kpi label={`${translate("DO Sales (Finalized - Yet to Deliver & Post)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} />
+      <Kpi label={`${translate("Total Posted + DO Sales")} ${mn}`} value={`${fmt(total / 1e6, 2)} M`} delta={fmt(total)} up />
     </>
   );
 }
 
-async function ItemsSoldKpi({ deptPromise, brandsPromise, language }: { deptPromise: DeptPromise; brandsPromise: StatsPromise; language: Language }) {
-  const [dept, brands] = await Promise.all([deptPromise, brandsPromise]);
+/** Management target entered in Admin -> Manual entry: the share of the year target reached by the year's sales so far, with the year target underneath. */
+async function MgmtTargetKpi({ year, language, yearSales }: { year: number; language: Language; yearSales: number }) {
+  const rows = (await listSalesDepartmentTargets(year)).filter((t) => t.code === SECTOR.trading);
   const translate = translator(language);
-  return <Kpi label={translate("Items sold")} value={fmt(dept.items)} delta={`${brands.length} ${translate("brands")}`} />;
+  const yearTotal = sum(rows.map((t) => t.target));
+  const achieved = yearTotal ? yearSales / yearTotal * 100 : 0;
+  return <Kpi label={`${translate("MGMT target")} ${year} ${translate("achieved")}`} value={rows.length ? `${fmt(achieved, 1)}%` : "–"} delta={rows.length ? `${translate("Year target")}: ${fmt(yearTotal)}` : translate("Not set")} up />;
+}
+
+async function MarginKpi({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
+  const dept = await deptPromise;
+  const tot = sum(dept.rows.map((r) => r.value)), cost = sum(dept.rows.map((r) => r.cost));
+  const translate = translator(language);
+  return <Kpi label={translate("Gross margin")} value={`${fmt(mPct(tot, cost), 1)}%`} delta={`${translate("Cost")}: ${fmt(cost / 1e6, 2)} M`} up />;
+}
+
+async function CustomersKpi({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
+  const dept = await deptPromise;
+  const tot = sum(dept.rows.map((r) => r.value));
+  const active = dept.customers;
+  const translate = translator(language);
+  return <Kpi label={translate("Active customers")} value={fmt(active)} delta={`${translate("Avg per customer")}: ${fmt(active ? tot / active : 0)}`} up />;
 }
 
 async function ReturnsKpi({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
@@ -218,14 +231,17 @@ async function Content({ searchParams }: { searchParams: Params }) {
         <Suspense fallback={<KpiSkeleton />}>
           <SalesKpi deptPromise={deptPromise} mn={mn} language={language} />
         </Suspense>
-        <Suspense fallback={<KpiSkeleton />}>
+        <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
           <DoSalesKpi doSalesPromise={doSalesPromise} deptPromise={deptPromise} mn={mn} language={language} />
         </Suspense>
-        <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
-          <MarginAndCustomersKpis deptPromise={deptPromise} language={language} />
+        <Suspense fallback={<KpiSkeleton />}>
+          <MarginKpi deptPromise={deptPromise} language={language} />
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
-          <ItemsSoldKpi deptPromise={deptPromise} brandsPromise={brandsPromise} language={language} />
+          <MgmtTargetKpi year={year} language={language} yearSales={sum(monthly.filter((r) => r.year === year).map((r) => r.value))} />
+        </Suspense>
+        <Suspense fallback={<KpiSkeleton />}>
+          <CustomersKpi deptPromise={deptPromise} language={language} />
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
           <ReturnsKpi deptPromise={deptPromise} language={language} />

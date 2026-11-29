@@ -308,6 +308,17 @@ export function parseManualSalesTarget(f: FormData): ParseResult<{ code: string;
   return { data: { code, period: ym.period, year: ym.year, month: ym.month, target } };
 }
 
+/** Twelve monthly targets (January to December) pasted from a spreadsheet row, e.g. "28,202,000 27,942,000 ...". */
+export function parseManualTradingTargets(f: FormData): ParseResult<{ year: number; targets: number[] }> {
+  const ym = parseYearMonth(f.get("year"), "0");
+  if (!ym) return { error: "Choose a valid year." };
+  const parts = String(f.get("targets") ?? "").slice(0, 600).trim().split(/\s+/).filter(Boolean);
+  if (parts.length !== 12) return { error: `Paste exactly 12 monthly values, January to December (found ${parts.length}).` };
+  const targets = parts.map((p) => parseMoneyString(p));
+  if (targets.some((t) => t === null || t < 0)) return { error: "Every monthly target must be a non-negative number in QAR." };
+  return { data: { year: ym.year, targets: targets as number[] } };
+}
+
 export function parseManualSalesIndicators(f: FormData): ParseResult<{ departmentCode: string; period: string; year: number; month: number; entries: { indicator: SalesIndicatorKey; value: number }[] }> {
   const departmentCode = cleanText(f.get("departmentCode"), 80);
   const ym = parseYearMonth(f.get("year"), f.get("month"));

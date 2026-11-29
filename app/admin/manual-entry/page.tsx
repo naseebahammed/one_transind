@@ -16,6 +16,7 @@ import {
   ManualReceivablesForm,
   ManualSalesIndicatorsForm,
   ManualSalesTargetForm,
+  TradingTargetForm,
   ManualShipmentForm,
   ManualUnitTypesForm,
   ManualWarehouseForm,
@@ -842,12 +843,24 @@ async function SalesFmcgTab({
   const deptMap = new Map<string, string>();
   for (const s of liveSectors) deptMap.set(s.key, s.label);
   for (const o of overrides) if (!deptMap.has(o.code)) deptMap.set(o.code, o.label || o.code);
+  deptMap.set(SECTOR.trading, "Trading MGMT target");
   for (const t of targets) if (!deptMap.has(t.code)) deptMap.set(t.code, t.code);
   const departments = [...deptMap].map(([code, label]) => ({ code, label }));
+  const tradingMonths = Array.from({ length: 12 }, (_, i) => targets.find((t) => t.code === SECTOR.trading && t.month === i)?.target);
+  const tradingSaved = tradingMonths.every((v) => v !== undefined) ? (tradingMonths as number[]) : [];
   const indicatorLabels = new Map<string, [string, string]>(SALES_INDICATORS.map(([k, l, u]) => [k, [l, u]]));
 
   return (
     <div className="grid gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Trading sales MGMT target — {year} (Trading page)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TradingTargetForm year={year} years={years} saved={tradingSaved} />
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Sales department monthly targets (Sales &amp; Finance pages)</CardTitle>

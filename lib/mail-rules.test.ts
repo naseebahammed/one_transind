@@ -49,3 +49,8 @@ test("the Gharafa, Abu Hamour and Burger Stop Gharafa deposit books are not mist
   assert.deepEqual(names("05 MS ABU HAMOUR l Daily Sales Deposit 2026.xlsx"), ["Deposit: Mr. Shawarma Abu Hamour"]);
   assert.deepEqual(names("05 MSG BURGER STOP l Daily Sales Deposit November 2026.xlsx"), ["Deposit: Burger Stop Gharafa"]);
 });
+
+test("the Dukan monthly sales file is loaded only from Naseeb and only when it names Dukan", () => {
+  assert.deepEqual(rulesFor("DUKAN-TOTAL.xlsx", "naseeb@transindgroup.com").map((r) => r.type), ["dukan"]);
+  assert.deepEqual(rulesFor("DUKAN-TOTAL.xlsx", "someone@example.com"), []);
+});

@@ -31,6 +31,7 @@ import {
   parseManualSalesIndicators,
   parseManualSalesman,
   parseManualSalesTarget,
+  parseManualTradingTargets,
   parseManualShipment,
   parseManualStockExpiry,
   parseManualStockSnapshot,
@@ -93,6 +94,7 @@ import {
   deleteSalesSectorIndicator,
   SALES_CACHE_TAG,
   saveSalesDepartmentTarget,
+  saveSalesDepartmentYearTargets,
   saveSalesSectorIndicators,
 } from "@/lib/sales-targets";
 
@@ -294,6 +296,23 @@ export async function saveManualSalesTargetAction(_: ManualActionState, f: FormD
   await addLog(`Sales target ${code} ${MONTHS[month]} ${year} set to ${target} QAR`);
   refreshRoutes("/sales", "/finance");
   return { ok: `Saved target for ${code} (${MONTHS[month]} ${year}).` };
+}
+
+/** Group-wide Trading MGMT target: stored in the department targets table under the Trading sector key, so no schema change. */
+export async function saveTradingTargetsAction(_: ManualActionState, f: FormData): Promise<ManualActionState> {
+  try {
+    await requireAdmin("mutation");
+  } catch (e) {
+    if (e instanceof GuardError) return { error: e.message };
+    throw e;
+  }
+  const parsed = parseManualTradingTargets(f);
+  if ("error" in parsed) return parsed;
+  const { year, targets } = parsed.data;
+  await saveSalesDepartmentYearTargets(SECTOR.trading, year, targets);
+  await addLog(`Trading MGMT target ${year} saved`, true, 12);
+  refreshRoutes("/sales", "/finance", "/trading");
+  return { ok: `Saved the ${year} Trading MGMT target (${roundMoney(targets.reduce((a, b) => a + b, 0)).toLocaleString("en-US")} QAR for the year).` };
 }
 
 export async function saveManualSalesIndicatorsAction(_: ManualActionState, f: FormData): Promise<ManualActionState> {

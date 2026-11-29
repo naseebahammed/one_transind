@@ -8,5 +8,6 @@ export async function resolve(specifier, context, next) {
     const path = specifier.slice(2);
     return { url: new URL(/\.\w+$/.test(path) ? path : `${path}.ts`, root).href, shortCircuit: true };
   }
+  if (/^next\/\w+$/.test(specifier)) return next(`${specifier}.js`, context); // Next's own entry points (next/cache) have no "exports" map, so plain Node needs the file extension
   return next(specifier, context);
 }

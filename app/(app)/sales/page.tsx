@@ -10,7 +10,7 @@ import {
 } from "@/lib/sales-indicators";
 import { getSalesSectors } from "@/lib/sales-sectors";
 import { getReturns } from "@/lib/returns";
-import { getManagerTracking, getSalesmanTracking, type ManagerTrackingRow } from "@/lib/manager-tracking";
+import { getManagerTracking } from "@/lib/manager-tracking";
 import { computeTargetAttainment, listSalesSectorIndicators, resolveSectorIndicators } from "@/lib/sales-targets";
 import { fmt, MONTHS, MONTH_NAMES, money, pct, sum } from "@/lib/format";
 import { link, parsePath } from "@/lib/url";
@@ -45,16 +45,6 @@ function PanelSkeleton({ height = 220 }: { height?: number }) {
       </div>
       <div className="skeleton" style={{ width: "100%", height: Math.max(80, height - 64) }} />
     </div>
-  );
-}
-
-function PaceCells({ pace }: { pace: Omit<ManagerTrackingRow, "manager"> }) {
-  return (
-    <>
-      <td className="n num">{pace.target ? fmt(pace.target) : "—"}</td><td className="n num">{fmt(pace.sales)}</td>
-      <td className="n num">{pace.achievedPct === null ? "—" : `${fmt(pace.achievedPct, 1)}%`}</td><td className="n num">{pace.target ? fmt(pace.balance) : "—"}</td>
-      <td className="n num">{pace.dailyRequired === null ? "—" : fmt(pace.dailyRequired)}</td><td className="n num">{pace.projectedPct === null ? "—" : `${fmt(pace.projectedPct, 1)}%`}</td>
-    </>
   );
 }
 
@@ -153,34 +143,6 @@ async function ManagerTargetsPanel({
         <tbody>{tracking.rows.map((r) => <tr key={r.manager}><td>{r.manager}</td><td className="n num">{r.target ? fmt(r.target) : "—"}</td><td className="n num">{fmt(r.sales)}</td><td className="n num">{r.achievedPct === null ? "—" : `${fmt(r.achievedPct, 1)}%`}</td><td className="n num">{r.target ? fmt(r.balance) : "—"}</td><td className="n num">{r.dailyRequired === null ? "—" : fmt(r.dailyRequired)}</td><td className="n num">{r.projectedPct === null ? "—" : `${fmt(r.projectedPct, 1)}%`}</td></tr>)}</tbody>
       </table></div>
       <p className="note" style={{ marginTop: 8 }}>QAR. Sales through {tracking.throughDate}; {tracking.daysGone} of {tracking.workingDays} working days gone, {tracking.daysLeft} left (Fridays off). Daily balance required = balance ÷ working days left. Projected % = current daily pace over the full month.</p>
-    </Panel>
-  );
-}
-
-async function SalesmanTargetsPanel({
-  periodIso,
-  monthLabel,
-  language,
-}: {
-  periodIso: string;
-  monthLabel: string;
-  language: Language;
-}) {
-  const salesmanTracking = await getSalesmanTracking(periodIso).catch(() => null);
-  if (!salesmanTracking || !salesmanTracking.supervisors.some((s) => s.total.target > 0)) return null;
-  const translate = translator(language);
-  return (
-    <Panel span={12} title={`${translate("Salesman targets by supervisor")} · ${monthLabel}`}>
-      <div className="tw compact scroll"><table className="sticky-col sticky-head">
-        <thead><tr><th>{translate("Supervisor / salesman")}</th><th>{translate("Channel")}</th><th className="n">{translate("Target")}</th><th className="n">{translate("Sales")}</th><th className="n">%</th><th className="n">{translate("Balance")}</th><th className="n">{translate("Daily balance required")}</th><th className="n">{translate("Projected %")}</th></tr></thead>
-        {salesmanTracking.supervisors.map((s) => (
-          <tbody key={s.supervisor}>
-            <tr style={{ fontWeight: 600 }}><td>{s.supervisor}</td><td /><PaceCells pace={s.total} /></tr>
-            {s.salesmen.map((r) => <tr key={`${r.code}|${r.channel}|${r.department}`}><td style={{ paddingInlineStart: 20 }}>{r.salesman}</td><td>{[r.channel, r.department].filter(Boolean).join(" · ")}</td><PaceCells pace={r} /></tr>)}
-          </tbody>
-        ))}
-      </table></div>
-      <p className="note" style={{ marginTop: 8 }}>QAR. Same basis as the manager table above. Sales with no target set sit under their supervisor with no percentages; sales with no supervisor are under Unassigned.</p>
     </Panel>
   );
 }
@@ -428,11 +390,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
         {showTracking && (
           <Suspense fallback={null}>
             <ManagerTargetsPanel periodIso={periodIso} monthLabel={currentMonthLabel} language={language} />
-          </Suspense>
-        )}
-        {showTracking && (
-          <Suspense fallback={null}>
-            <SalesmanTargetsPanel periodIso={periodIso} monthLabel={currentMonthLabel} language={language} />
           </Suspense>
         )}
         {showTracking && (

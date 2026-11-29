@@ -8,6 +8,7 @@ import { gridFromWorkbook, readWorkbook } from "@/lib/company-template";
 import { checkDaily, cogsForCompany, cogsFromWorkbook, dailyFromWorkbook, dukanFromWorkbook, matchAccounts, pnlFromWorkbook, receiptsFromWorkbook, unitsFromWorkbook } from "@/lib/report-parsers";
 import { REPORTS_CACHE_TAG } from "@/lib/reports";
 import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { branchBlocksFromWorkbook } from "@/lib/branch-blocks";
 import { balancesFromWorkbook } from "@/lib/fmcg-balances";
 import { controlFromWorkbook } from "@/lib/fmcg-control";
 import { groupDailyFromWorkbook } from "@/lib/group-daily-sales";
@@ -20,7 +21,7 @@ import { cogsFromYear, receiptsFromYear } from "@/lib/server-config";
 // Moved unchanged from app/admin/al-manzil/actions.ts so the admin upload form and the mail import load files the same way.
 export type Company = NonNullable<Awaited<ReturnType<typeof getCompany>>>;
 
-export const REPORT_LABEL: Record<string, string> = { pnl: "P&L", daily: "Daily sales", units: "Unit types", sales: "Monthly sales", receipts: "Daily sales deposit", cogs: "COGS summary", dukan: "Dukan Food monthly sales", masters: "FMCG reference data", tenancy: "Tenancy and occupancy", balances: "FMCG stock and control reports", group_daily: "Group daily sales" };
+export const REPORT_LABEL: Record<string, string> = { pnl: "P&L", daily: "Daily sales", units: "Unit types", sales: "Monthly sales", receipts: "Daily sales deposit", cogs: "COGS summary", dukan: "Dukan Food monthly sales", masters: "FMCG reference data", tenancy: "Tenancy and occupancy", balances: "FMCG stock and control reports", group_daily: "Group daily sales", branch_blocks: "Monthly sales by branch" };
 
 /** Inside a Server Action updateTag works; a route handler (the mail import) may only use revalidateTag, so it passes inRoute. */
 export function refresh(inRoute = false) {
@@ -56,6 +57,18 @@ export async function loadReportFile(type: string, company: Company, u: Upload, 
     const days = [...new Set(rows.map((r) => r.date))].sort();
     const review = issues.length ? ` ${issues.length} to check, first: ${issues[0].sheet} row ${issues[0].row}: ${issues[0].reason}` : "";
     return { rows: rows.length, ok: `Loaded ${days.length} days for ${name}, ${days[0]} to ${days.at(-1)}.${review}` };
+  }
+  if (type === "branch_blocks") {
+    const parsed = branchBlocksFromWorkbook(wb, loadFromYear);
+    if (!parsed) throw new Error("No dated rows found - is this the monthly sales by branch layout (branch names in row 2, channels in row 3, dates in column A)?");
+    const branches = await listBranches(company.id);
+    const matched = parsed.branches.map((b) => ({ ...b, found: branches.filter((x) => [x.name, ...(x.aliases ?? [])].some((n) => n.toLowerCase() === b.name.toLowerCase())) }));
+    const unmatched = matched.filter((b) => b.found.length !== 1);
+    if (unmatched.length) throw new Error(`${company.name} has no single branch named ${unmatched.map((b) => `"${b.name}"`).join(", ")}. Add the branch or an alias first.`); // checked before saving anything
+    // shortcut: one transaction per branch, so a failure part way leaves the earlier branches loaded; upload again to fix.
+    for (const [index, b] of matched.entries()) await importReceipts({ ...u, branchId: b.found[0].id }, b.rows, { rowsRead: parsed.rowsRead, controlTotal: null, issues: index === 0 ? parsed.issues : [] });
+    const days = [...new Set(matched.flatMap((b) => b.rows.map((r) => r.date)))].sort();
+    return { rows: parsed.rowsRead, ok: `Loaded ${days.length} days for ${matched.map((b) => b.name).join(", ")}, ${days[0]} to ${days.at(-1)}.${parsed.issues.length ? ` ${parsed.issues.length} to check, first: ${parsed.issues[0].reason}` : ""}` };
   }
   if (type === "dukan") {
     if (!u.branchId) throw new Error("Pick the branch in the \"Data for\" row first.");

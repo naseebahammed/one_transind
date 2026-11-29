@@ -14,6 +14,7 @@ import {
   parseManualReceivablesSnapshot,
   parseManualSalesIndicators,
   parseManualSalesTarget,
+  parseManualTradingTargets,
   parseManualUnitTypes,
   parseYearMonth,
 } from "./manual-entry-input.ts";
@@ -23,6 +24,16 @@ const form = (entries: Record<string, string>) => {
   for (const [k, v] of Object.entries(entries)) f.set(k, v);
   return f;
 };
+
+test("parseManualTradingTargets reads 12 pasted monthly values with thousand separators", () => {
+  const row = "28,202,000\t27,942,000\t23,639,000\t25,789,000\t27,076,000\t26,989,000\t23,094,000\t24,099,000\t28,459,000\t28,294,000\t28,144,000\t27,401,000\n";
+  const ok = parseManualTradingTargets(form({ year: "2026", targets: row }));
+  assert.ok("data" in ok);
+  assert.deepEqual(ok.data.targets.slice(0, 2), [28202000, 27942000]);
+  assert.equal(ok.data.targets.length, 12);
+  assert.ok("error" in parseManualTradingTargets(form({ year: "2026", targets: "1 2 3" })));
+  assert.ok("error" in parseManualTradingTargets(form({ year: "2026", targets: row.replace("27,401,000", "-5") })));
+});
 
 test("parseIsoDate and parseYearMonth validate calendar bounds cleanly", () => {
   assert.equal(parseIsoDate("2026-11-12"), "2026-11-12");
