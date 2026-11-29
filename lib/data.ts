@@ -290,7 +290,16 @@ export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[]
   "use cache";
   cacheTag(SALES_CACHE_TAG);
   cacheLife("days");
-  const table = kind === "c" && path.length <= 1 ? await customerSalesSource() : salesSource();
+  const useSummaryP = kind === "p" && path.length === 0 && salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_daily"));
+  const useDimsP = !useSummaryP && kind === "p" && path.length === 1 && salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_daily_dims"));
+  const fastRollupP = useSummaryP || useDimsP;
+  const table = useSummaryP
+    ? await summarySalesSource()
+    : useDimsP
+      ? await dimsSalesSource()
+      : kind === "c" && path.length <= 1
+        ? await customerSalesSource()
+        : salesSource();
   const { start: safeMonth, months } = pickSpan(month);
   const safeDepts = depts.map((d) => cleanText(d, 40));
   const period = await getPeriod(salesTable()), year = pickYear ?? period.year, days = spanDays(period, month, year);
@@ -302,16 +311,17 @@ export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[]
   // A sector's departments: no departments at all means "no filter", so callers must not pass an empty sector.
   if (safeDepts.length && kind === "p" && !path.length) { params.push(safeDepts); where.push(`COALESCE(s."DEPT_CODE",'-')::text = ANY($${params.length})`); }
   const curSql = inMonth('s."DOC_DATE"', "$1", days, months);
-  const sql = level.sub.replaceAll("cur", curSql);
+  const subSql = fastRollupP ? `''::text` : level.sub.replaceAll("cur", curSql);
+  const unitsSql = fastRollupP ? `0::float8` : `COALESCE(SUM(s."QTY_PCS") FILTER (WHERE ${curSql}),0)::float8`;
   const join = kind === "p" && !path.length ? `LEFT JOIN ${departments()} d ON d.department_code = s."DEPT_CODE"` : "";
   const { rows } = await pg.query<DrillRow>(
-    `SELECT ${level.key} AS key, ${level.label} AS label, ${sql} AS sub,
+    `SELECT ${level.key} AS key, ${level.label} AS label, ${subSql} AS sub,
             COALESCE(SUM(s."NET_AMOUNT") FILTER (WHERE ${curSql}),0)::float8 AS value,
             COALESCE(SUM(s."NET_AMOUNT") FILTER (WHERE ${inMonth('s."DOC_DATE"', "$2", days, months)}),0)::float8 AS "lastMonth",
             COALESCE(SUM(s."NET_AMOUNT") FILTER (WHERE ${inMonth('s."DOC_DATE"', "$3", days, months)}),0)::float8 AS "lastYear",
             COALESCE(SUM(s."NET_AMOUNT") FILTER (WHERE ${inMonth('s."DOC_DATE"', "$4", days, months)}),0)::float8 AS "twoYearsAgo",
             COALESCE(SUM(s."NET_COST") FILTER (WHERE ${curSql}),0)::float8 AS cost,
-            COALESCE(SUM(s."QTY_PCS") FILTER (WHERE ${curSql}),0)::float8 AS units
+            ${unitsSql} AS units
      FROM ${table} ${join}
      WHERE ${inSpan('s."DOC_DATE"', days, months, "$1", "$2", "$3", "$4")}${where.length ? " AND " + where.join(" AND ") : ""}
      GROUP BY 1 ORDER BY value DESC`, params);

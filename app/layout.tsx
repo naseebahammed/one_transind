@@ -8,11 +8,14 @@ export const metadata: Metadata = { title: "One Transind" };
 // Layouts stay synchronous (see guard-coverage.test.ts), so language direction and collapsed-rail state apply before first paint.
 const INIT_PREFS = `if(/(^|; )${LANGUAGE_COOKIE}=ar/.test(document.cookie)){document.documentElement.lang="ar";document.documentElement.dir="rtl"}try{if(localStorage.getItem("rail-mini")==="1")document.documentElement.dataset.rail="mini"}catch{}`;
 
+const REGISTER_WORKER = `if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js"))`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: INIT_PREFS }} />
+        <script dangerouslySetInnerHTML={{ __html: REGISTER_WORKER }} />
       </head>
       <body suppressHydrationWarning>{children}</body>
     </html>

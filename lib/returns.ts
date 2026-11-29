@@ -10,10 +10,11 @@ import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 export type ReturnRow = { name: string; returns: number; sales: number; ratePct: number | null };
 export type Returns = { returns: number; sales: number; bySupervisor: ReturnRow[]; byBrand: ReturnRow[] };
 
-const rows = (list: { name: string; returns: number; sales: number }[]): ReturnRow[] =>
+// sales is net of returns (the Trading page's definition); the return rate stays returns over sales before returns (grossSales).
+const rows = (list: { name: string; returns: number; sales: number; grossSales: number }[]): ReturnRow[] =>
   list
     .filter((r) => r.returns > 0)
-    .map((r) => ({ name: r.name, returns: roundMoney(r.returns), sales: roundMoney(r.sales), ratePct: r.sales > 0 ? roundMoney((r.returns / r.sales) * 100) : null }))
+    .map((r) => ({ name: r.name, returns: roundMoney(r.returns), sales: roundMoney(r.sales), ratePct: r.grossSales > 0 ? roundMoney((r.returns / r.grossSales) * 100) : null }))
     .sort((a, b) => b.returns - a.returns);
 
 export async function getReturns(periodIso: string): Promise<Returns> {
@@ -23,7 +24,7 @@ export async function getReturns(periodIso: string): Promise<Returns> {
   // Single pass over the compact app.sales_salesman_daily rollup (or app.sales_clean fallback) for the month, grouping by supervisor and by brand via GROUPING SETS.
   // The salesman master is keyed by code but the ERP copy has only the name, so one master row is picked per name (an active one first), as the target tracking does.
   const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_clean";
-  const combined = await q<{ kind: "supervisor" | "brand"; name: string; returns: number; sales: number }>(
+  const combined = await q<{ kind: "supervisor" | "brand"; name: string; returns: number; sales: number; grossSales: number }>(
     `WITH sm AS (
        SELECT DISTINCT ON (upper(trim(name))) upper(trim(name)) AS name_key, team_lead
        FROM app.salesmen
@@ -43,7 +44,8 @@ export async function getReturns(periodIso: string): Promise<Returns> {
        CASE WHEN GROUPING(supervisor) = 0 THEN 'supervisor' ELSE 'brand' END AS kind,
        CASE WHEN GROUPING(supervisor) = 0 THEN supervisor ELSE brand END AS name,
        -COALESCE(SUM(net_amount) FILTER (WHERE doc_type = 'CR'), 0)::float8 AS returns,
-       COALESCE(SUM(net_amount) FILTER (WHERE doc_type <> 'CR'), 0)::float8 AS sales
+       COALESCE(SUM(net_amount), 0)::float8 AS sales,
+       COALESCE(SUM(net_amount) FILTER (WHERE doc_type <> 'CR'), 0)::float8 AS "grossSales"
      FROM lines
      GROUP BY GROUPING SETS ((supervisor), (brand))`,
     [periodIso],
