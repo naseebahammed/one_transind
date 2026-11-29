@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailSkipReason } from "./mail-skip.ts";
+import { fullyLoadedMessages, mailSkipReason } from "./mail-skip.ts";
 
 const limit = 7 * 1024 * 1024;
 
@@ -17,4 +17,12 @@ test("images, extensionless files and oversize files are skipped", () => {
 
 test("the restaurant sales report is never loaded", () => {
   assert.match(mailSkipReason("Restaurant Sales Report Nov -2026.xlsx", 2_000_000, limit) ?? "", /never loaded/);
+});
+
+test("a mail is marked read only when every attachment was loaded", () => {
+  assert.deepEqual(fullyLoadedMessages([
+    { messageId: "a", loaded: true }, { messageId: "a", loaded: true },
+    { messageId: "b", loaded: true }, { messageId: "b", loaded: false },
+    { messageId: "c", loaded: false },
+  ]), ["a"]);
 });

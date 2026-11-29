@@ -7,3 +7,9 @@ export function mailSkipReason(name: string, size: number, maxBytes: number): st
   if (size > maxBytes) return `over the ${Math.round(maxBytes / 1024 / 1024)} MB upload limit`;
   return null;
 }
+
+/** Mails whose every attachment was loaded: one failed, skipped or rule-less attachment keeps the whole mail unread. */
+export function fullyLoadedMessages(outcomes: { messageId: string; loaded: boolean }[]): string[] {
+  const unhandled = new Set(outcomes.filter((o) => !o.loaded).map((o) => o.messageId));
+  return [...new Set(outcomes.map((o) => o.messageId))].filter((id) => !unhandled.has(id));
+}

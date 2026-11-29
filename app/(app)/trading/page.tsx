@@ -35,8 +35,9 @@ async function SalesKpi({ deptPromise, mn, language }: { deptPromise: DeptPromis
   return <Kpi label={`${translate("Sales")} ${mn}`} value={`${fmt(tot / 1e6, 2)} M`} delta={fmt(tot)} up />;
 }
 
-async function DoSalesKpi({ doSalesPromise, mn, language }: { doSalesPromise: Promise<number>; mn: string; language: Language }) {
-  const doSales = await doSalesPromise;
+async function DoSalesKpi({ doSalesPromise, deptPromise, mn, language }: { doSalesPromise: Promise<number>; deptPromise: DeptPromise; mn: string; language: Language }) {
+  // Finalized DO selection minus posted sales = what is finalized but not yet delivered and posted.
+  const doSales = (await doSalesPromise) - sum((await deptPromise).rows.map((r) => r.value));
   const translate = translator(language);
   return <Kpi label={`${translate("DO Sales (Finalized - Yet to Deliver & Post)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} delta={fmt(doSales)} up />;
 }
@@ -138,7 +139,7 @@ async function TradingInsightsPanel({
     ...(brands.length ? [["warn", `${brands[0].key} is ${fmt(brands[0].value / tot * 100, 1)}% of sales; the top 3 brands (${brands.slice(0, 3).map((b) => b.key).join(", ")}) make ${fmt(sum(brands.slice(0, 3).map((b) => b.value)) / tot * 100, 1)}%.`] as [string, string]] : []),
     ...(groups.length ? [["warn", `The top 10 customer groups make ${fmt(top10 / tot * 100, 1)}% of sales; the largest, ${groups[0].key}, is ${fmt(groups[0].value / tot * 100, 1)}% across ${groups[0].customers} branches.`] as [string, string]] : []),
     ["good", `Delivery apps (Talabat, Snoonu) sold ${fmt(delivery / 1e6, 2)} M, ${fmt(delivery / tot * 100, 1)}% of sales.`],
-    ["bad", `Credit notes total ${fmt(-ret / 1e6, 2)} M (${fmt(-ret / tot * 100, 1)}% of sales)${worstDept ? `, most in ${worstDept.key}` : ""}.`],
+    ["bad", `Returns total ${fmt(-ret / 1e6, 2)} M (${fmt(-ret / tot * 100, 1)}% of sales)${worstDept ? `, most in ${worstDept.key}` : ""}.`],
     ["plain", `Gross margin is ${fmt(mPct(tot, cost), 1)}%. Brands above 50k QAR under 15% margin: ${lowBrands.slice(0, 5).join(", ") || "none"}.`],
     ["plain", `${fmt(active)} customers bought ${fmt(dept.items)} different items ${allMonths ? "in this period" : "this month"}.`],
   ] : [];
@@ -207,7 +208,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <h2 style={{ marginInlineEnd: "auto" }}>{translate("Trading sales (actual)")} · {mn}</h2>
-        <Link href="/trading/budget" className="btn" style={{ textDecoration: "none" }}>{translate("Brand budget")}</Link>
         <Link href="/trading/variance" className="btn" style={{ textDecoration: "none" }}>{translate("Invoice vs delivery variance")}</Link>
         <MonthSelect value={month} allLabel={translate("All months")} max={11} names={MONTH_NAMES} partial={year === o.year ? o.month : undefined} year={year} base={link("/trading", { year: String(year) })} />
         <YearSelect years={years} value={year} base={link("/trading", { m: monthParam })} />
@@ -219,7 +219,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
           <SalesKpi deptPromise={deptPromise} mn={mn} language={language} />
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
-          <DoSalesKpi doSalesPromise={doSalesPromise} mn={mn} language={language} />
+          <DoSalesKpi doSalesPromise={doSalesPromise} deptPromise={deptPromise} mn={mn} language={language} />
         </Suspense>
         <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
           <MarginAndCustomersKpis deptPromise={deptPromise} language={language} />

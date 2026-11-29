@@ -9,6 +9,7 @@ export type MailAttachment = {
   sender: string;
   subject: string;
   received: string;
+  isRead: boolean;
 };
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -45,9 +46,9 @@ const mailboxUrl = () => `${GRAPH}/users/${encodeURIComponent(setting("MAIL_MAIL
 /** Attachment details (never the file itself) of the newest `limit` inbox mails, newest first. */
 export async function listAttachments(limit = 50): Promise<MailAttachment[]> {
   const token = await graphToken();
-  const query = `$top=${limit}&$select=subject,from,receivedDateTime&$expand=attachments($select=name,size)&$orderby=receivedDateTime desc`;
+  const query = `$top=${limit}&$select=subject,from,receivedDateTime,isRead&$expand=attachments($select=name,size)&$orderby=receivedDateTime desc`;
   const body = (await (await graphGet(token, `${mailboxUrl()}/mailFolders/inbox/messages?${query}`)).json()) as {
-    value: { id: string; subject: string | null; from?: { emailAddress?: { address?: string } }; receivedDateTime: string; attachments?: { id: string; name: string; size: number }[] }[];
+    value: { id: string; subject: string | null; from?: { emailAddress?: { address?: string } }; receivedDateTime: string; isRead: boolean; attachments?: { id: string; name: string; size: number }[] }[];
   };
   return body.value.flatMap((message) =>
     (message.attachments ?? []).map((attachment) => ({
@@ -58,6 +59,7 @@ export async function listAttachments(limit = 50): Promise<MailAttachment[]> {
       sender: message.from?.emailAddress?.address ?? "",
       subject: message.subject ?? "",
       received: message.receivedDateTime,
+      isRead: message.isRead,
     })),
   );
 }
@@ -66,4 +68,14 @@ export async function downloadAttachment(attachment: Pick<MailAttachment, "messa
   const token = await graphToken();
   const response = await graphGet(token, `${mailboxUrl()}/messages/${attachment.messageId}/attachments/${attachment.attachmentId}/$value`);
   return Buffer.from(await response.arrayBuffer());
+}
+
+/** Needs the Mail.ReadWrite application permission (Mail.Read alone is refused). */
+export async function markMessageRead(messageId: string): Promise<void> {
+  const response = await fetch(`${mailboxUrl()}/messages/${messageId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${await graphToken()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ isRead: true }),
+  });
+  if (!response.ok) throw new Error(`Could not mark the mail read (${response.status}): ${(await response.text()).slice(0, 160)}`);
 }

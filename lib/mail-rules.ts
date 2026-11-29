@@ -8,6 +8,7 @@ export type MailRule = {
   file: RegExp;
   sender?: RegExp;
   company: { sector: string; name?: RegExp };
+  branch?: RegExp; // for per-branch reports (daily sales deposit): the one branch of the company the file belongs to
 };
 
 const onetwentyResidence = /@onetwentyresidence\.com\.qa$/i;
@@ -27,6 +28,14 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Brand wise sales", type: "brand_wise", file: /brand wise/i, company: trading },
   { name: "Manager report", type: "manager_report", file: /manager report/i, company: trading },
   { name: "Manager target tracking", type: "manager_tracking", file: /manger target tracking|manager target tracking/i, company: trading },
+  // The Westbay book's file name has no branch, only "Mr Shawarma l Daily Sales Deposit"; the loader also checks the title inside the workbook against the branch.
+  { name: "Deposit: Mr. Shawarma Bin Omran", type: "receipts", file: /mr\s*shawarma\s*bin omran.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^bin omran$/i },
+  { name: "Deposit: Mr. Shawarma Westbay", type: "receipts", file: /^\d+\s*mr\s*shawarma\s*l\s*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^qatar sports club$/i },
+  { name: "Deposit: Mr. Shawarma Gharafa", type: "receipts", file: /msg new mr\s*shawarma.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^gharafa$/i },
+  { name: "Deposit: Mr. Shawarma Abu Hamour", type: "receipts", file: /ms abu hamour.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^abu hamour$/i },
+  { name: "Deposit: Burger Stop Gharafa", type: "receipts", file: /msg burger stop.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^gharafa$/i },
+  { name: "Deposit: Mr. Shawarma Musherib", type: "receipts", file: /mr\s*shawarma\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^musherib$/i },
+  { name: "Deposit: Burger Stop Musherib", type: "receipts", file: /burger\s*stop\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^musherib$/i },
   { name: "Salesman targets", type: "masters", sender: /^shafi@/i, file: /^daily sales report/i, company: trading },
 ];
 

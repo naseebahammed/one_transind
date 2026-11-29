@@ -34,3 +34,18 @@ test("the sales team reports find their rules", () => {
   assert.deepEqual(rulesFor("2. Manager Report Nov 2026.xlsx", "hishi@transindgroup.com").map((r) => r.name), ["Manager report"]);
   assert.deepEqual(rulesFor("4.Nov  2026- Manger Target tracking.xlsx", "hishi@transindgroup.com").map((r) => r.name), ["Manager target tracking"]);
 });
+
+test("each daily sales deposit book goes to exactly one branch rule", () => {
+  const names = (file: string) => rulesFor(file, "naseeb@transindgroup.com").map((rule) => rule.name);
+  assert.deepEqual(names("04 Mr Shawarma Bin Omran l Daily Sales Deposit NOVEMBER 2026.xlsx"), ["Deposit: Mr. Shawarma Bin Omran"]);
+  assert.deepEqual(names("06 Mr Shawarma l Daily Sales Deposit NOV 2026.xlsx"), ["Deposit: Mr. Shawarma Westbay"]);
+  assert.deepEqual(names("06 Mr Shawarma Musherib l  Daily Sales Deposit nov 2026.xlsx"), ["Deposit: Mr. Shawarma Musherib"]);
+  assert.deepEqual(names("07 Burgerstop Musherib l Daily Sales Deposit NOV 2026.xlsx"), ["Deposit: Burger Stop Musherib"]);
+});
+
+test("the Gharafa, Abu Hamour and Burger Stop Gharafa deposit books are not mistaken for Westbay", () => {
+  const names = (file: string) => rulesFor(file, "naseeb@transindgroup.com").map((rule) => rule.name);
+  assert.deepEqual(names("05 MSG New Mr Shawarma l Daily Sales Deposit November 2026.xlsx"), ["Deposit: Mr. Shawarma Gharafa"]);
+  assert.deepEqual(names("05 MS ABU HAMOUR l Daily Sales Deposit 2026.xlsx"), ["Deposit: Mr. Shawarma Abu Hamour"]);
+  assert.deepEqual(names("05 MSG BURGER STOP l Daily Sales Deposit November 2026.xlsx"), ["Deposit: Burger Stop Gharafa"]);
+});
