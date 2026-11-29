@@ -35,11 +35,10 @@ async function SalesKpi({ deptPromise, mn, language }: { deptPromise: DeptPromis
   return <Kpi label={`${translate("Sales")} ${mn}`} value={`${fmt(tot / 1e6, 2)} M`} delta={fmt(tot)} up />;
 }
 
-async function DoSalesKpi({ deptPromise, doSalesPromise, mn, language }: { deptPromise: DeptPromise; doSalesPromise: Promise<number>; mn: string; language: Language }) {
-  const [dept, doSales] = await Promise.all([deptPromise, doSalesPromise]);
-  const tot = sum(dept.rows.map((r) => r.value));
+async function DoSalesKpi({ doSalesPromise, mn, language }: { doSalesPromise: Promise<number>; mn: string; language: Language }) {
+  const doSales = await doSalesPromise;
   const translate = translator(language);
-  return <Kpi label={`${translate("DO sales (finalized)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} delta={`${translate("Current sales")}: ${fmt(tot / 1e6, 2)} M`} up />;
+  return <Kpi label={`${translate("DO sales (finalized)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} delta={fmt(doSales)} up />;
 }
 
 async function MarginAndCustomersKpis({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
@@ -220,7 +219,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
           <SalesKpi deptPromise={deptPromise} mn={mn} language={language} />
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
-          <DoSalesKpi deptPromise={deptPromise} doSalesPromise={doSalesPromise} mn={mn} language={language} />
+          <DoSalesKpi doSalesPromise={doSalesPromise} mn={mn} language={language} />
         </Suspense>
         <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
           <MarginAndCustomersKpis deptPromise={deptPromise} language={language} />
@@ -234,10 +233,10 @@ async function Content({ searchParams }: { searchParams: Params }) {
       </div>
       <div className="grid">
         <Suspense fallback={<PanelSkeleton span={6} height={260} />}>
-          <DrillPanel rowsPromise={prowPromise} labelsPromise={plabPromise} title={translate("Products drill-down")} path={pp} levels={["Departments", "Brands", "Products"].map((level) => translate(level))} rootLabel={translate("All")} q={q} all={all === "p"} language={language} kind="p" monthParam={monthParam} year={year} pp={pp} cp={cp} />
+          <DrillPanel rowsPromise={prowPromise} labelsPromise={plabPromise} title={translate("Products drill-down")} limit={7} path={pp} levels={["Departments", "Brands", "Products"].map((level) => translate(level))} rootLabel={translate("All")} q={q} all={all === "p"} language={language} kind="p" monthParam={monthParam} year={year} pp={pp} cp={cp} />
         </Suspense>
         <Suspense fallback={<PanelSkeleton span={6} height={260} />}>
-          <DrillPanel rowsPromise={crowPromise} labelsPromise={clabPromise} title={translate("Customers drill-down")} limit={10} path={cp} levels={["Groups", "Branches / customers", "Brands", "Products"].map((level) => translate(level))} rootLabel={translate("All")} q={q} all={all === "c"} language={language} kind="c" monthParam={monthParam} year={year} pp={pp} cp={cp} />
+          <DrillPanel rowsPromise={crowPromise} labelsPromise={clabPromise} title={translate("Customers drill-down")} limit={7} path={cp} levels={["Groups", "Branches / customers", "Brands", "Products"].map((level) => translate(level))} rootLabel={translate("All")} q={q} all={all === "c"} language={language} kind="c" monthParam={monthParam} year={year} pp={pp} cp={cp} />
         </Suspense>
         <Suspense fallback={<PanelSkeleton span={12} height={150} />}>
           <TradingInsightsPanel deptPromise={deptPromise} groupsPromise={groupsPromise} brandsPromise={brandsPromise} allMonths={allMonths} language={language} />
