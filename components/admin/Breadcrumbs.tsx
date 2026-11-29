@@ -9,6 +9,7 @@ const NAMES: Record<string, string> = {
   accounts: "Chart of accounts",
   "data-status": "Data status",
   imports: "Import center",
+  "mail-import": "Mail import",
   "manual-entry": "Manual data entry",
   sectors: "Sectors",
   "company-types": "Company types",

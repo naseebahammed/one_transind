@@ -76,7 +76,13 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
       }
     }
   }
-  if (apply) refresh(true);
+  if (apply) {
+    try {
+      refresh(true);
+    } catch {
+      // The timer has no request to refresh pages from; they pick the new data up when their cache expires or on "Check mail now".
+    }
+  }
   // Mails that are fully loaded and still unread become read; the others stay unread.
   const unread = new Map(attachments.filter((a) => !a.isRead).map((a) => [a.messageId, a]));
   for (const id of fullyLoadedMessages(outcomes)) {
