@@ -28,7 +28,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   await requireUser("finance");
   const translate = translator(await getLanguage());
   const [reports, { company, year }, all] = await Promise.all([loadReports(), searchParams, listCompanies()]);
-  const companies = all.filter((c) => c.active && !c.hidden && c.sector !== SECTOR.trading && years(reports, keyFor(c)).length);
+  const companies = all.filter((c) => c.active && !c.hidden && c.sector !== SECTOR.trading && c.sector !== SECTOR.holding && years(reports, keyFor(c)).length);
   // No (or unknown) choice means all companies.
   const selected = companies.find((c) => String(c.id) === company);
   if (!companies.length) return <p className="empty">No P&amp;L has been loaded for any company yet.</p>;

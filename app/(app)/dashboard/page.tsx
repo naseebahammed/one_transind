@@ -242,7 +242,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
     getLanguage(),
     searchParams,
     overview,
-    listSectors(),
+    listSectors().then((all) => all.filter(([key]) => key !== SECTOR.holding)), // Corporate & Holding is left out of every report
     listCompanies(),
     overview.then((ov) => listSubsidiaryMonthlyRevenue([ov.year - 2, ov.year - 1, ov.year])),
     overview.then((ov) => listSubsidiaryMonthlyBudgetRevenue(ov.year)),
@@ -287,7 +287,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
     v: k === SECTOR.trading ? erpYtd : sum(sectorCompanies(k).map((c) => sum(salesOf(c, o.year).slice(0, o.month + 1)))),
   }));
   const nonTradingCompanyIds = allCompanies
-    .filter((c) => c.sector !== SECTOR.trading && c.active && !c.hidden)
+    .filter((c) => c.sector !== SECTOR.trading && c.sector !== SECTOR.holding && c.active && !c.hidden)
     .map((c) => c.id);
   const groupMonthlyQar = computeGroupMonthlyRevenue({
     erpMonths: o.months,

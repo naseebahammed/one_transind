@@ -1,6 +1,6 @@
-import { pg } from "@/lib/pg";
+import type { Client, PoolClient } from "pg";
 
-// Builds the same JSON the v2 trading dashboard reads from data/v2/data/sales.json, but live from app.sales_trading_lines (see the README in the v2 folder for what each k-table means).
+// Builds the same JSON the v2 trading dashboard reads (data/v2/data/sales.json) from app.sales_trading_lines. Run by scripts/build-v2-sales.mjs after each sales refresh; it takes about 7 minutes on the live database (see the README in the v2 folder for what each k-table means).
 // Money is excl. VAT; returns are credit notes whose reason is Damaged or Expired (returnGroup 1 and 2).
 
 const MEASURES = "round(sum(net))::float8, round(sum(returns_value))::float8, round(sum(cost))::float8, round(sum(quantity))::float8, round(sum(returns_quantity))::float8";
@@ -24,8 +24,7 @@ const CLEAN_LINES = `CREATE TEMP TABLE u ON COMMIT DROP AS
                   WHEN upper(coalesce("SALES_RET_REASON_DESC", '')) LIKE '%DAMAGE%' THEN 1 ELSE 3 END AS return_group) g
   WHERE "DOC_DATE" IS NOT NULL`;
 
-export async function buildTradingSales() {
-  const client = await pg.connect();
+export async function buildTradingSales(client: Client | PoolClient) {
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL statement_timeout = '300s'");
@@ -83,19 +82,5 @@ export async function buildTradingSales() {
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
-  } finally {
-    client.release();
   }
-}
-
-// shortcut: one cached copy per server process, rebuilt at most every 15 minutes (the sales view itself only changes when the refresh script runs); upgrade to the project's tagged cache if admins need an instant refresh.
-const MAX_AGE = 15 * 60_000;
-let cached: { at: number; json: Promise<string> } | undefined;
-export function loadTradingSalesJson() {
-  if (!cached || Date.now() - cached.at > MAX_AGE) {
-    const entry = { at: Date.now(), json: buildTradingSales().then((data) => JSON.stringify(data)) };
-    entry.json.catch(() => { if (cached === entry) cached = undefined; });
-    cached = entry;
-  }
-  return cached.json;
 }

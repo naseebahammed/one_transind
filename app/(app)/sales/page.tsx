@@ -227,8 +227,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const [o, allDepartments, groupSectors, groupCompanies, earlyHist] = await Promise.all([
     getOverview(true),
     otherSector ? Promise.resolve([]) : getSalesSectors(),
-    groupMode ? listSectors() : Promise.resolve([] as [string, string][]),
-    groupMode ? listCompanies() : Promise.resolve([]),
+    groupMode ? listSectors().then((all) => all.filter(([key]) => key !== SECTOR.holding)) : Promise.resolve([] as [string, string][]),
+    groupMode ? listCompanies().then((all) => all.filter((c) => c.sector !== SECTOR.holding)) : Promise.resolve([]),
     groupMode ? getMonthly(dept ? [dept] : [], true) : Promise.resolve(null),
   ]);
 

@@ -9,6 +9,7 @@ import { MonthBars } from "@/components/admin/FinanceCharts";
 import { getCombinedReceivables, type CombinedReceivables } from "@/lib/receivables-rollup";
 import { keyFor, report, years, loadReports } from "@/lib/reports";
 import { listCompanies } from "@/lib/companies";
+import { SECTOR } from "@/lib/org";
 import { link } from "@/lib/url";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
@@ -204,7 +205,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   ]);
   const translate = translator(language);
 
-  const companies = allCompanies.filter((c) => c.active && !c.hidden && years(reports, keyFor(c)).length);
+  const companies = allCompanies.filter((c) => c.active && !c.hidden && c.sector !== SECTOR.holding && years(reports, keyFor(c)).length);
   // No (or unknown) choice means all companies.
   const selected = companies.find((c) => String(c.id) === company);
   const isAll = !selected;

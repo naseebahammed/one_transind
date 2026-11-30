@@ -101,11 +101,11 @@ export async function querySubsidiaryMonthlyBudgetRevenue(year: number): Promise
        AND f.line = 'Revenue'
        AND c.active = 1
        AND c.hidden = 0
-       AND c.sector <> $2
+       AND c.sector NOT IN ($2, $3)
        AND f.period >= make_date($1::int, 1, 1)
        AND f.period < make_date($1::int + 1, 1, 1)
      GROUP BY 1`,
-    [year, SECTOR.trading],
+    [year, SECTOR.trading, SECTOR.holding],
   );
   const months = Array<number>(12).fill(0);
   for (const row of rows) {
