@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "066_sales_item_daily");
+  assert.equal(LATEST_MIGRATION_ID, "064_drop_redundant_sales_indexes");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -526,31 +526,4 @@ test("migrate applies 064_drop_redundant_sales_indexes: drops six indexes, each 
   assert.equal((sql.match(/IF to_regclass\(''app\.\w+''\) IS NOT NULL/g) ?? []).length, 6);
   assert.match(sql, /to_regclass\(''app\.sales_inv_date_cust''\)[^;]*DROP INDEX IF EXISTS app\.sales_inv_doc_date;/);
   assert.doesNotMatch(sql, /sales_inv_date_cust;|_uniq;/);
-});
-
-test("migrate applies 065_drop_unused_tables: stops if any of the six has rows, then drops only those six", async () => {
-  const executed: { sql: string; params?: unknown[] }[] = [];
-  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "065_drop_unused_tables");
-  const record = executed.find((step) => step.params?.[0] === "065_drop_unused_tables");
-  assert.ok(record, "expected 065 to be recorded");
-  const sql = executed[executed.indexOf(record) - 1].sql;
-  const names = ["customer_opportunities", "hr_leave_requests", "hr_expiring_documents", "locations", "departments", "channels"];
-  assert.match(sql, /^\s*SELECT 1 \/ \(CASE WHEN /);
-  assert.ok(sql.indexOf("SELECT 1 /") < sql.indexOf("DROP TABLE"), "guard runs before any drop");
-  for (const name of names) {
-    assert.ok(sql.includes(`EXISTS (SELECT 1 FROM app.${name})`));
-    assert.ok(sql.includes(`DROP TABLE app.${name};`));
-  }
-  assert.equal((sql.match(/DROP /g) ?? []).length, 6);
-});
-
-test("migrate applies 066_sales_item_daily additively: item rollup with a unique index for concurrent refresh", async () => {
-  const executed: { sql: string; params?: unknown[] }[] = [];
-  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "066_sales_item_daily");
-  const record = executed.find((step) => step.params?.[0] === "066_sales_item_daily");
-  assert.ok(record, "expected 066 to be recorded");
-  const sql = executed[executed.indexOf(record) - 1].sql;
-  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_item_daily AS/);
-  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS sales_item_daily_uniq ON app\.sales_item_daily/);
-  assert.doesNotMatch(sql, /(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)/i);
 });
