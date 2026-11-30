@@ -112,7 +112,7 @@ function heat(id,title,rowsData,months){let mx=0;rowsData.forEach(r=>r.vals.forE
 const rangeMonths=()=>{const a=[];for(let m=S.from;m<=S.to;m++)a.push(m);return a};
 const sec=id=>$('s-'+id);
 // ---------- bar / nav ----------
-const TABS=[['overview','Overview'],['brand','Brand'],['item','Item'],['cust','Customer'],['sman','Salesman'],['ret','Sales Returns'],['alert','Return Alerts'],['|'],['dts','DTS Salesman'],['|'],['budget','Budget vs Actual'],['oi','Other Income'],['rebate','Rebates'],['|'],['stock','Stock Ageing'],['stockpos','Stock Position'],['|'],['ar','AR Ageing'],['|'],['ttd','TTD Delivery Trucks'],['fleet','Fleet Overview'],['|'],['supplier','Supplier Payables']];
+const TABS=[['overview','Overview'],['brand','Brand'],['item','Item'],['cust','Customer'],['sman','Salesman'],['ret','Sales Returns'],['alert','Return Alerts'],['|'],['dts','DTS Salesman'],['|'],['budget','Budget vs Actual'],['oi','Other Income'],['rebate','Rebates'],['|'],['stock','Stock Ageing'],['stockpos','Stock Position'],['|'],['ar','AR Ageing'],['|'],['ttd','TTD Delivery Trucks'],['fleet','Fleet Overview – All Companies'],['|'],['supplier','Supplier Payables']];
 const SALES_TABS=new Set(['overview','brand','item','cust','sman','ret','alert','dts']);
 function buildBar(){const o=(arr,fn)=>arr.map((v,i)=>`<option value="${i}">${esc(fn?fn(i):v)}</option>`).join('');const mo=MO.map((m,i)=>`<option value="${i}">${lab(i)}</option>`).join('');
  $('bar').innerHTML=`<label>From<select id="f_from">${mo}</select></label><label>To<select id="f_to">${mo}</select></label>
