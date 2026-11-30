@@ -6,6 +6,7 @@ import { getOverview, getRoutes } from "@/lib/data";
 import { fmt, MONTHS, money, pct } from "@/lib/format";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
+import { getFleetExpenseSummary } from "@/lib/fleet-expense-records";
 import { getLogisticsOverview } from "@/lib/manual-report-records";
 import { getPendingDelivery, type PendingDelivery } from "@/lib/pending-delivery";
 import { getWarehouseSummary } from "@/lib/warehouse-summary";
@@ -122,10 +123,11 @@ async function Content() {
   const overviewPromise = getOverview();
   const routesPromise = overviewPromise.then((ov) => getRoutes(ov.month));
   const pendingPromise = getPendingDelivery().catch(() => null); // the ERP view only exists on the live server
-  const [language, logistics, warehouseSummary] = await Promise.all([
+  const [language, logistics, warehouseSummary, fleetExpenses] = await Promise.all([
     getLanguage(),
     getLogisticsOverview(),
     getWarehouseSummary(),
+    getFleetExpenseSummary("group"),
   ]);
   const translate = translator(language);
   const { kpis, fleet, shipments, warehouses, customs } = logistics;
@@ -136,13 +138,29 @@ async function Content() {
   const topLocations = warehouseSummary.locations.slice(0, TOP_ROWS);
   const otherLocations = warehouseSummary.locations.slice(TOP_ROWS);
   const sumOther = (pick: (loc: (typeof otherLocations)[number]) => number) => otherLocations.reduce((total, loc) => total + pick(loc), 0);
+  const topDivisions = fleetExpenses ? fleetExpenses.byDivision.slice(0, TOP_ROWS) : [];
+  const otherDivisions = fleetExpenses ? fleetExpenses.byDivision.slice(TOP_ROWS) : [];
+  const sumOtherDiv = (pick: (d: (typeof otherDivisions)[number]) => number) => otherDivisions.reduce((total, d) => total + pick(d), 0);
+  const fleetPeriod = fleetExpenses
+    ? `${MONTHS[fleetExpenses.months[0] - 1]}–${MONTHS[fleetExpenses.months[fleetExpenses.months.length - 1] - 1]} ${fleetExpenses.year}`
+    : "";
 
   return (
     <>
-      <p><Link href="/logistics/profitability" className="btn" style={{ textDecoration: "none" }}>{translate("Profitability →")}</Link></p>
+      <p style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Link href="/logistics/profitability" className="btn" style={{ textDecoration: "none" }}>{translate("Profitability →")}</Link>
+        <Link href="/logistics/fleet-expenses" className="btn" style={{ textDecoration: "none" }}>{translate("Fleet expenses →")}</Link>
+      </p>
       <div className="kpis">
         {fleetVal !== null && <Kpi label={translate("Fleet")} value={fmt(fleetVal)} />}
         {onRouteVal !== null && <Kpi label={translate("On route")} value={fmt(onRouteVal)} />}
+        {fleetExpenses && (
+          <Kpi
+            label={translate("Fleet expenses")}
+            value={`${money(fleetExpenses.totals.total)} QAR`}
+            delta={`${fmt(fleetExpenses.vehicles)} ${translate("vehicles")} · ${fleetPeriod}`}
+          />
+        )}
         <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
           <RouteKpis overviewPromise={overviewPromise} routesPromise={routesPromise} manualOutlets={kpis?.outletsReached ?? null} language={language} />
         </Suspense>
@@ -261,6 +279,80 @@ async function Content() {
           </table></div>
           </>}
         </Panel>}
+        {fleetExpenses && (
+          <>
+            <Panel
+              span={6}
+              title={translate("Fleet expenses by division")}
+              src={`${fleetPeriod} · ${fmt(fleetExpenses.vehicles)} ${translate("vehicles")}`}
+            >
+              <div className="tw compact"><table>
+                <thead>
+                  <tr>
+                    <th>{translate("Division")}</th>
+                    <th className="n">{translate("Vehicles")}</th>
+                    <th className="n">{translate("Fuel")}</th>
+                    <th className="n">{translate("Maint. & AMC")}</th>
+                    <th className="n">{translate("Insurance")}</th>
+                    <th className="n">{translate("Total (QAR)")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topDivisions.map((d) => (
+                    <tr key={d.division}>
+                      <td>{d.division}</td>
+                      <td className="n num">{fmt(d.vehicles)}</td>
+                      <td className="n num">{money(d.fuel)}</td>
+                      <td className="n num">{money(d.maintenance + d.amc)}</td>
+                      <td className="n num">{d.insurance > 0 ? money(d.insurance) : "—"}</td>
+                      <td className="n num">{money(d.total)}</td>
+                    </tr>
+                  ))}
+                  {otherDivisions.length > 0 && (
+                    <tr>
+                      <td>{translate("Other")} ({otherDivisions.length})</td>
+                      <td className="n num">{fmt(sumOtherDiv((d) => d.vehicles))}</td>
+                      <td className="n num">{money(sumOtherDiv((d) => d.fuel))}</td>
+                      <td className="n num">{money(sumOtherDiv((d) => d.maintenance + d.amc))}</td>
+                      <td className="n num">{sumOtherDiv((d) => d.insurance) > 0 ? money(sumOtherDiv((d) => d.insurance)) : "—"}</td>
+                      <td className="n num">{money(sumOtherDiv((d) => d.total))}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table></div>
+            </Panel>
+            <Panel
+              span={6}
+              title={translate("Fleet expenses by month")}
+              src={`${fleetExpenses.year} · ${money(fleetExpenses.totals.total)} QAR`}
+            >
+              <div className="tw compact"><table>
+                <thead>
+                  <tr>
+                    <th>{translate("Month")}</th>
+                    <th className="n">{translate("Fuel")}</th>
+                    <th className="n">{translate("Maintenance")}</th>
+                    <th className="n">{translate("AMC")}</th>
+                    <th className="n">{translate("Insurance")}</th>
+                    <th className="n">{translate("Total (QAR)")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fleetExpenses.byMonth.map((m) => (
+                    <tr key={m.month}>
+                      <td>{MONTHS[m.month - 1]}</td>
+                      <td className="n num">{money(m.fuel)}</td>
+                      <td className="n num">{money(m.maintenance)}</td>
+                      <td className="n num">{m.amc > 0 ? money(m.amc) : "—"}</td>
+                      <td className="n num">{m.insurance > 0 ? money(m.insurance) : "—"}</td>
+                      <td className="n num">{money(m.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </Panel>
+          </>
+        )}
         <Suspense fallback={<><PanelSkeleton span={6} height={240} /><PanelSkeleton span={6} height={240} /></>}>
           <RoutesAndDriversPanels overviewPromise={overviewPromise} routesPromise={routesPromise} language={language} />
         </Suspense>

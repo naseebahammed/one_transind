@@ -1,6 +1,7 @@
 // Computes the ERP channel split and assignment-backed target fallbacks for /sales and /finance.
 import type { SalesIndicatorKey } from "./manual-entry-input.ts";
 import { roundMoney, sumMoney } from "./money.ts";
+import { salesmanByName } from "./salesman-names.ts";
 import type { SalesDepartmentTargetRow } from "./sales-targets.ts";
 
 export type ChannelIndicatorKey = "van_sales" | "key_accounts" | "horeca" | "wholesale";
@@ -152,7 +153,7 @@ export async function queryComputedSalesIndicators(
          ac.channel AS "assignmentChannel",
          COALESCE(SUM(s."NET_AMOUNT"), 0)::float8 AS amount
        FROM ${table}
-       LEFT JOIN app.salesmen sm ON lower(btrim(sm.name)) = lower(btrim(s."SMAN_NAME"))
+       LEFT JOIN ${salesmanByName("code, sales_category")} sm ON sm.name_key = upper(trim(s."SMAN_NAME"))
        LEFT JOIN assign_ch ac ON ac.salesman_code = sm.code
        WHERE s."DOC_DATE" >= $1::date
          AND s."DOC_DATE" < LEAST(($1::date + interval '1 month')::date, $1::date + $2::int)${deptWhere}

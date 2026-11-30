@@ -3,6 +3,8 @@ import type { SalesIndicatorKey } from "./manual-entry-input.ts";
 import { roundMoney, sumMoney } from "./money.ts";
 
 export const SALES_CACHE_TAG = "sales";
+// ERP-only sales reads (the slow ones). Uploads do not expire it; only the Warm cache button and the sales refresh do.
+export const SALES_ERP_CACHE_TAG = "sales-erp";
 
 const db = () => import("@/lib/db");
 const salesCache = () => import("@/lib/sales-cache");

@@ -188,7 +188,7 @@ async function SectorIndicatorsPanel({
   const [indicatorRows, computedIndicators, returns] = await Promise.all([
     listSalesSectorIndicators(periodIso),
     getComputedSalesIndicators(month, dept, deptLabel),
-    getSalesReturns(pick, dept ? [dept] : sectorCodes, year),
+    getSalesReturns(pick, dept ? [dept] : sectorCodes, year, true),
   ]);
   const indicators = mergeSalesSectorIndicators(computedIndicators, resolveSectorIndicators(indicatorRows, dept));
   const indMoney = (v: number | undefined) => (v !== undefined ? money(v) : undefined);
@@ -225,11 +225,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const otherSector = groupMode && !dept && groupSector !== "" && groupSector !== SECTOR.trading; // a non-Trading sector: its companies' reported revenue, no ERP
 
   const [o, allDepartments, groupSectors, groupCompanies, earlyHist] = await Promise.all([
-    getOverview(),
+    getOverview(true),
     otherSector ? Promise.resolve([]) : getSalesSectors(),
     groupMode ? listSectors() : Promise.resolve([] as [string, string][]),
     groupMode ? listCompanies() : Promise.resolve([]),
-    groupMode ? getMonthly(dept ? [dept] : []) : Promise.resolve(null),
+    groupMode ? getMonthly(dept ? [dept] : [], true) : Promise.resolve(null),
   ]);
 
   // A sector (set in admin) is a group of departments: its page shows only those departments.
@@ -254,7 +254,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   // Group total: ERP sales are Trading and Distribution; every other sector's revenue comes from the company reports (same source as the dashboard).
   // On the "All" view the cards, chart and targets use the group figures; a sector or department page stays ERP-only.
   const [hist, groupRows, groupBudget, deptTargets] = await Promise.all([
-    earlyHist ? Promise.resolve(earlyHist) : getMonthly(dept ? [dept] : sectorCodes),
+    earlyHist ? Promise.resolve(earlyHist) : getMonthly(dept ? [dept] : sectorCodes, true),
     groupMode ? listSubsidiaryMonthlyRevenue(years) : Promise.resolve([]),
     showGroup ? listSubsidiaryMonthlyBudgetRevenue(year) : Promise.resolve([]),
     otherSector ? Promise.resolve([]) : listEffectiveDepartmentTargets(year),
@@ -278,7 +278,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const isErpDrill = !groupMode || groupSector === SECTOR.trading;
   const erpDrillPromise: Promise<[DrillRow[], string[]]> | null = isErpDrill
     ? Promise.all([
-        getDrill(pick, "p", path, path.length ? [] : sectorCodes, year),
+        getDrill(pick, "p", path, path.length ? [] : sectorCodes, year, true),
         path.length ? getDrillLabels(pick, "p", path) : Promise.resolve([] as string[]),
       ])
     : null;

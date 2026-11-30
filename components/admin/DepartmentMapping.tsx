@@ -39,7 +39,7 @@ export async function DepartmentMapping() {
         <h2 className="font-semibold">Link staff-file departments</h2>
         <p className="text-sm text-muted-foreground">Choose the department each name from the Excel files counts under. Several spellings can share one department. Unlinked ones show as Unassigned on the HR page.</p>
         {names.length ? (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="text-left"><th>Name in staff file</th><th className="w-20">People</th><th className="w-72">Department</th></tr></thead>
             <tbody>{names.map((n) => (
               <tr key={n.name} className="border-t">
@@ -47,7 +47,7 @@ export async function DepartmentMapping() {
                 <td><form action={linkDepartment}><input type="hidden" name="name" value={n.name} /><DepartmentLinkSelect value={n.departmentId} groups={groups} /></form></td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></div>
         ) : <p className="text-sm text-muted-foreground">Upload the staff lists first.</p>}
       </Card>
     </>

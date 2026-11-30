@@ -3,14 +3,14 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import { roundMoney } from "@/lib/money";
-import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
 
 export type PendingGroup = { name: string; value: number; invoices: number; oldestDays: number };
 export type PendingDelivery = { value: number; invoices: number; oldestDays: number; bySalesman: PendingGroup[]; byDriver: PendingGroup[] };
 
 export async function getPendingDelivery(): Promise<PendingDelivery> {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("minutes");
   // Single pass over the live ERP view for grand totals, top salesmen, and top drivers.
   const rows = await q<PendingGroup & { kind: "total" | "salesman" | "driver" }>(

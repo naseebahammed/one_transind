@@ -43,6 +43,7 @@ export const MAIL_RULES: readonly MailRule[] = [
   // One PDF per day from the salon's POS: it saves that day only.
   { name: "Pavati daily PDF", type: "salon_pdf", sender: /^pavati@/i, file: /^sales for.*\.pdf$/i, company: { sector: SECTOR.healthBeauty, name: /^pavati glamour lounge$/i }, branch: /^main$/i },
   { name: "Salesman targets", type: "masters", sender: /^shafi@/i, file: /^daily sales report/i, company: trading },
+  { name: "Fleet expense report", type: "fleet_expense", sender: /^unnik@transindgroup\.com$/i, file: /(vehicle|fleet)\s*expense/i, company: trading },
 ];
 
 export const rulesFor = (file: string, sender: string): MailRule[] => MAIL_RULES.filter((rule) => rule.file.test(file) && (!rule.sender || rule.sender.test(sender)));

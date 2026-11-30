@@ -19,7 +19,7 @@ export async function CompanyDepartments({ companyId }: { companyId: number }) {
           <li key={d.id} className="flex flex-wrap items-center gap-2">
             <form action={renameDepartmentAction} className="flex items-center gap-2">
               <input type="hidden" name="id" value={d.id} />
-              <Input name="name" defaultValue={d.name} required maxLength={80} aria-label={`Name of ${d.name}`} className="w-72" />
+              <Input name="name" defaultValue={d.name} required maxLength={80} aria-label={`Name of ${d.name}`} className="w-full max-w-72" />
               <Button type="submit" variant="outline" size="sm">Save name</Button>
             </form>
             <form action={deleteDepartment}>

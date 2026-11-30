@@ -51,7 +51,7 @@ h1{font-size:22px} h2{font-size:16px} h3{font-size:14px}
 .btn.primary{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
 .btn.sm{padding:3px 9px;font-size:12px}
 
-.content{padding-block:20px 40px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));display:grid;gap:16px;align-content:start}
+.content{padding-block:20px 40px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
 .grid:not(.admin .grid){display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
 .c12{grid-column:span 12}.c8{grid-column:span 8}.c7{grid-column:span 7}.c6{grid-column:span 6}.c5{grid-column:span 5}.c4{grid-column:span 4}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}

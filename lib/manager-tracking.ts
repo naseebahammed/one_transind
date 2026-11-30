@@ -1,6 +1,7 @@
 // Manager target tracking: sales so far, balance, and the daily balance required to still hit the monthly target.
 // Pure helpers + a lazy DB query so `node --test` loads this module directly. Fridays are non-working days (matches the manager tracker workbook: Nov 2026 = 26 days).
 import { roundMoney } from "./money.ts";
+import { salesmanByName } from "./salesman-names.ts";
 
 const db = () => import("@/lib/db");
 const salesCache = () => import("@/lib/sales-cache");
@@ -137,7 +138,7 @@ export async function queryPeriodTracking(periodIso: string): Promise<PeriodTrac
     }>(
       `SELECT sm.code, sm.manager, max(l."SMAN_NAME") AS salesman, a.supervisor, a.channel, a.department, SUM(l."NET_AMOUNT")::float8 AS sales
        FROM ${source} l
-       LEFT JOIN (SELECT DISTINCT ON (upper(trim(name))) upper(trim(name)) AS name_key, code, manager FROM app.salesmen ORDER BY upper(trim(name)), (upper(status) = 'ACTIVE') DESC, code) sm ON sm.name_key = upper(trim(l."SMAN_NAME"))
+       LEFT JOIN ${salesmanByName("code, manager")} sm ON sm.name_key = upper(trim(l."SMAN_NAME"))
        LEFT JOIN app.sales_assignments a ON a.period = $1::date AND a.salesman_code = sm.code AND a.brand = upper(trim(l."BRAND"))
        WHERE l."DOC_DATE" >= $1::date AND l."DOC_DATE" < ($1::date + interval '1 month') GROUP BY 1, 2, 4, 5, 6`,
       [periodIso],

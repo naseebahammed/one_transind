@@ -1011,7 +1011,78 @@ DROP VIEW IF EXISTS rpt.delivery_variances;
 DROP TABLE IF EXISTS app.delivery_variances;
 `;
 
-const MIGRATIONS: readonly (readonly [string, string])[] = [["001_baseline", BASELINE], ["002_standard_data", STANDARD_DATA], ["003_drop_report_files", DROP_REPORT_FILES], ["005_company_expenses", COMPANY_EXPENSES], ["006_company_branches", COMPANY_BRANCHES], ["007_company_has_branches", COMPANY_HAS_BRANCHES], ["008_daily_receipts", DAILY_RECEIPTS], ["009_drop_deals", DROP_DEALS], ["010_drop_invoices", DROP_INVOICES], ["011_enterprise_foundation", ENTERPRISE_FOUNDATION], ["012_rejected_rows_loaded", REJECTED_ROWS_LOADED], ["013_restaurant_cogs", RESTAURANT_COGS], ["014_drop_ownership_pct", DROP_OWNERSHIP_PCT], ["015_fmcg_masters", FMCG_MASTERS], ["016_data_standardization", DATA_STANDARDIZATION], ["017_fmcg_sales_views", FMCG_SALES_VIEWS], ["018_fmcg_balances", FMCG_BALANCES], ["019_fmcg_control", FMCG_CONTROL], ["020_app_optimizations", APP_OPTIMIZATIONS], ["021_app_users", APP_USERS], ["022_erp_outstanding", ERP_OUTSTANDING], ["023_sales_clean", SALES_CLEAN], ["024_employees", EMPLOYEES], ["025_company_departments", COMPANY_DEPARTMENTS], ["026_performance_indexes", PERFORMANCE_INDEXES], ["027_drop_balance_sheet", DROP_BALANCE_SHEET], ["028_financial_and_date_integrity", FINANCIAL_AND_DATE_INTEGRITY], ["029_sales_department_targets", SALES_DEPARTMENT_TARGETS], ["030_sales_clean_line_key", SALES_CLEAN_LINE_KEY], ["031_manual_report_data", MANUAL_REPORT_DATA], ["032_tenancy", TENANCY], ["033_sales_clean_all_lines", SALES_CLEAN_ALL_LINES], ["035_settlements", SETTLEMENTS], ["036_user_access", USER_ACCESS], ["037_user_modules", USER_MODULES], ["038_group_daily_sales", GROUP_DAILY_SALES], ["039_sales_clean_halve_old_copies", SALES_CLEAN_HALVE_OLD_COPIES], ["040_sales_daily", SALES_DAILY], ["041_supplier_ageing", SUPPLIER_AGEING], ["042_follow_mode", FOLLOW_MODE], ["043_logistics_profitability", LOGISTICS_PROFITABILITY], ["044_brand_budget", BRAND_BUDGET], ["045_pos_reports", POS_REPORTS], ["046_bank_position", BANK_POSITION], ["047_sales_rollups", SALES_ROLLUPS], ["048_sales_doc_types", SALES_DOC_TYPES], ["049_sales_doc_types_all_statuses", SALES_DOC_TYPES_ALL_STATUSES], ["050_sales_clean_trading_types", SALES_CLEAN_TRADING_TYPES], ["051_sales_doc_types_by_department", SALES_DOC_TYPES_BY_DEPARTMENT], ["052_sales_clean_in_types", SALES_CLEAN_IN_TYPES], ["053_sales_doc_types_with_in_ot", SALES_DOC_TYPES_WITH_IN_OT], ["054_sales_perf_rollups", SALES_PERF_ROLLUPS], ["055_mail_imports", MAIL_IMPORTS], ["056_sales_reports", SALES_REPORTS], ["057_company_sales_projects", COMPANY_SALES_PROJECTS], ["058_sales_stats_monthly", SALES_STATS_MONTHLY], ["059_sales_inv", SALES_INV], ["060_drop_delivery_variances", DROP_DELIVERY_VARIANCES]];
+// Finalized delivery orders (DO, not yet delivered and posted), same columns as app.sales_inv. Trading and Sales add them to posted sales; no other page reads this view.
+// 2026 onward only: the older ERP lines are loaded twice and finalized DOs are all recent. Created in the same way as sales_inv, the ERP table is only read. Refresh: scripts/refresh-sales.mjs.
+const SALES_DO = [
+  `CREATE MATERIALIZED VIEW IF NOT EXISTS app.sales_do AS SELECT "DOC_DATE", "DOC_TYPE", "DOC_NO", "CUST_NO", "CUST_NAME", "CUST_CATEGORY", "GROUP_NAME", "BRAND", "ITEM_CODE", "ITEM_NAME", "SUPPLIER_NAME", "SMAN_NAME", "DEPT_CODE", "ROUTE_DESC", "DRIVER_NAME", "QTY_PCS", "NET_AMOUNT_WOT" AS "NET_AMOUNT", "NET_COST_WOT" AS "NET_COST"
+     FROM public.invs_fdd_fnb_sales_do_t WHERE "DOC_TYPE" = 'DO' AND upper("TRANS_STATUS") = 'FINALIZED' AND "DOC_DATE" >= DATE '2026-01-01'`,
+  `CREATE INDEX IF NOT EXISTS sales_do_doc_date ON app.sales_do("DOC_DATE")`,
+].map((sql) => ifTable("public.invs_fdd_fnb_sales_do_t", sql)).join("\n");
+
+// Monthly vehicle/fleet expenses from the Fleet Expense workbook: both the group-wide sheet (scope='group') and Trading Co. sheet (scope='trading').
+// Replaced per (scope, year) on each upload/mail import so re-imports never double-count.
+const FLEET_EXPENSES = `
+CREATE TABLE IF NOT EXISTS app.fleet_expenses(
+  scope TEXT NOT NULL CHECK (scope IN ('group', 'trading')),
+  year INTEGER NOT NULL CHECK (year >= 2000 AND year <= 2100),
+  month SMALLINT NOT NULL CHECK (month BETWEEN 1 AND 12),
+  plate_no TEXT NOT NULL,
+  vehicle_type TEXT NOT NULL DEFAULT '',
+  division TEXT NOT NULL DEFAULT '',
+  maintenance NUMERIC(18,2) NOT NULL DEFAULT 0,
+  amc NUMERIC(18,2) NOT NULL DEFAULT 0,
+  fuel NUMERIC(18,2) NOT NULL DEFAULT 0,
+  insurance NUMERIC(18,2) NOT NULL DEFAULT 0,
+  vehicle_legal NUMERIC(18,2) NOT NULL DEFAULT 0,
+  updated TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY(scope, year, month, plate_no)
+);
+CREATE INDEX IF NOT EXISTS fleet_expenses_scope_year ON app.fleet_expenses(scope, year, month);
+CREATE OR REPLACE VIEW rpt.fleet_expenses AS
+  SELECT scope, make_date(year, month, 1) AS period, plate_no, vehicle_type, division,
+         maintenance AS maintenance_qar, amc AS amc_qar, fuel AS fuel_qar,
+         insurance AS insurance_qar, vehicle_legal AS vehicle_legal_qar,
+         (maintenance + amc + fuel + insurance + vehicle_legal) AS total_qar
+  FROM app.fleet_expenses;
+`;
+
+// app.sales_monthly was made by hand in the live database and the app never read it (only the refresh script rebuilt it every day). Its indexes go with it. app.sales_inv and the other rollups are not touched.
+const DROP_SALES_MONTHLY = `DROP MATERIALIZED VIEW IF EXISTS app.sales_monthly;`;
+
+// Six indexes start with the same column as the unique index of their own view, which already serves every date lookup, so they only slow the daily refresh and take disk.
+// Each is dropped only when the index that covers it exists. sales_monthly_month_idx went with its view in 063.
+const DROP_REDUNDANT_SALES_INDEXES = ([
+  ["sales_inv_doc_date", "sales_inv_date_cust"],
+  ["sales_daily_doc_date", "sales_daily_uniq"],
+  ["sales_daily_dims_date", "sales_daily_dims_uniq"],
+  ["sales_doc_types_doc_date", "sales_doc_types_uniq"],
+  ["sales_doc_routes_date", "sales_doc_routes_uniq"],
+  ["sales_salesman_daily_date", "sales_salesman_daily_uniq"],
+] as const).map(([redundant, covering]) => `DO 'BEGIN IF to_regclass(''app.${covering}'') IS NOT NULL THEN DROP INDEX IF EXISTS app.${redundant}; END IF; END';`).join("\n");
+
+// Six tables nothing reads or writes (checked in code, tests, docs and every rpt view): three created in 031 for pages that never shipped, three empty lookups from 011.
+// Same guard as DROP_DEALS: dividing by zero stops this migration on any database where one of them has rows, so nothing is lost silently.
+const DROP_UNUSED_TABLES = `
+SELECT 1 / (CASE WHEN EXISTS (SELECT 1 FROM app.customer_opportunities) OR EXISTS (SELECT 1 FROM app.hr_leave_requests) OR EXISTS (SELECT 1 FROM app.hr_expiring_documents) OR EXISTS (SELECT 1 FROM app.locations) OR EXISTS (SELECT 1 FROM app.departments) OR EXISTS (SELECT 1 FROM app.channels) THEN 0 ELSE 1 END);
+DROP TABLE app.customer_opportunities;
+DROP TABLE app.hr_leave_requests;
+DROP TABLE app.hr_expiring_documents;
+DROP TABLE app.locations;
+DROP TABLE app.departments;
+DROP TABLE app.channels;
+`;
+
+// Daily sums by brand and item (amount and quantity) so the dashboard's brand and item list reads a small rollup instead of two months of app.sales_inv lines.
+// Additive only; refreshed with the other rollups by scripts/refresh-sales.mjs. The unique index lets that refresh run without blocking readers.
+const SALES_ITEM_DAILY = [
+  `CREATE MATERIALIZED VIEW IF NOT EXISTS app.sales_item_daily AS
+     SELECT "DOC_DATE", "BRAND", "ITEM_CODE", "ITEM_NAME", SUM("NET_AMOUNT") AS "NET_AMOUNT", SUM("QTY_PCS") AS "QTY_PCS"
+     FROM app.sales_inv
+     GROUP BY "DOC_DATE", "BRAND", "ITEM_CODE", "ITEM_NAME"`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS sales_item_daily_uniq ON app.sales_item_daily("DOC_DATE", "BRAND", "ITEM_CODE", "ITEM_NAME")`,
+].map((sql) => ifTable("app.sales_inv", sql)).join("\n");
+
+const MIGRATIONS: readonly (readonly [string, string])[] = [["001_baseline", BASELINE], ["002_standard_data", STANDARD_DATA], ["003_drop_report_files", DROP_REPORT_FILES], ["005_company_expenses", COMPANY_EXPENSES], ["006_company_branches", COMPANY_BRANCHES], ["007_company_has_branches", COMPANY_HAS_BRANCHES], ["008_daily_receipts", DAILY_RECEIPTS], ["009_drop_deals", DROP_DEALS], ["010_drop_invoices", DROP_INVOICES], ["011_enterprise_foundation", ENTERPRISE_FOUNDATION], ["012_rejected_rows_loaded", REJECTED_ROWS_LOADED], ["013_restaurant_cogs", RESTAURANT_COGS], ["014_drop_ownership_pct", DROP_OWNERSHIP_PCT], ["015_fmcg_masters", FMCG_MASTERS], ["016_data_standardization", DATA_STANDARDIZATION], ["017_fmcg_sales_views", FMCG_SALES_VIEWS], ["018_fmcg_balances", FMCG_BALANCES], ["019_fmcg_control", FMCG_CONTROL], ["020_app_optimizations", APP_OPTIMIZATIONS], ["021_app_users", APP_USERS], ["022_erp_outstanding", ERP_OUTSTANDING], ["023_sales_clean", SALES_CLEAN], ["024_employees", EMPLOYEES], ["025_company_departments", COMPANY_DEPARTMENTS], ["026_performance_indexes", PERFORMANCE_INDEXES], ["027_drop_balance_sheet", DROP_BALANCE_SHEET], ["028_financial_and_date_integrity", FINANCIAL_AND_DATE_INTEGRITY], ["029_sales_department_targets", SALES_DEPARTMENT_TARGETS], ["030_sales_clean_line_key", SALES_CLEAN_LINE_KEY], ["031_manual_report_data", MANUAL_REPORT_DATA], ["032_tenancy", TENANCY], ["033_sales_clean_all_lines", SALES_CLEAN_ALL_LINES], ["035_settlements", SETTLEMENTS], ["036_user_access", USER_ACCESS], ["037_user_modules", USER_MODULES], ["038_group_daily_sales", GROUP_DAILY_SALES], ["039_sales_clean_halve_old_copies", SALES_CLEAN_HALVE_OLD_COPIES], ["040_sales_daily", SALES_DAILY], ["041_supplier_ageing", SUPPLIER_AGEING], ["042_follow_mode", FOLLOW_MODE], ["043_logistics_profitability", LOGISTICS_PROFITABILITY], ["044_brand_budget", BRAND_BUDGET], ["045_pos_reports", POS_REPORTS], ["046_bank_position", BANK_POSITION], ["047_sales_rollups", SALES_ROLLUPS], ["048_sales_doc_types", SALES_DOC_TYPES], ["049_sales_doc_types_all_statuses", SALES_DOC_TYPES_ALL_STATUSES], ["050_sales_clean_trading_types", SALES_CLEAN_TRADING_TYPES], ["051_sales_doc_types_by_department", SALES_DOC_TYPES_BY_DEPARTMENT], ["052_sales_clean_in_types", SALES_CLEAN_IN_TYPES], ["053_sales_doc_types_with_in_ot", SALES_DOC_TYPES_WITH_IN_OT], ["054_sales_perf_rollups", SALES_PERF_ROLLUPS], ["055_mail_imports", MAIL_IMPORTS], ["056_sales_reports", SALES_REPORTS], ["057_company_sales_projects", COMPANY_SALES_PROJECTS], ["058_sales_stats_monthly", SALES_STATS_MONTHLY], ["059_sales_inv", SALES_INV], ["060_drop_delivery_variances", DROP_DELIVERY_VARIANCES], ["061_sales_do", SALES_DO], ["062_fleet_expenses", FLEET_EXPENSES], ["063_drop_sales_monthly", DROP_SALES_MONTHLY], ["064_drop_redundant_sales_indexes", DROP_REDUNDANT_SALES_INDEXES], ["065_drop_unused_tables", DROP_UNUSED_TABLES], ["066_sales_item_daily", SALES_ITEM_DAILY]];
 
 export const LATEST_MIGRATION_ID = MIGRATIONS[MIGRATIONS.length - 1][0];
 

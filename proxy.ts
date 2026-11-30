@@ -8,7 +8,8 @@ const MINUTE = 60_000;
 // Cookie check + edge bot/flood shield (no database): the approved-list and per-user limits run in lib/guard.ts on every page, route and action.
 export default auth((req) => {
   // The server's own mail timer has no session; it proves itself with MAIL_IMPORT_TOKEN, for this one request only.
-  if (req.method === "POST" && req.nextUrl.pathname === "/api/mail-import" && hasMailImportToken(req.headers)) return;
+  // The sales refresh script does the same for /api/warm-sales.
+  if (req.method === "POST" && ["/api/mail-import", "/api/warm-sales"].includes(req.nextUrl.pathname) && hasMailImportToken(req.headers)) return;
   const isApi = req.nextUrl.pathname.startsWith("/api/");
   if (isApi) {
     const botError = checkBotProtection(req.headers, {

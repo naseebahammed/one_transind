@@ -1,12 +1,12 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import { getSectors } from "@/lib/data";
-import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { SALES_CACHE_TAG, SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
 
 type Override = { code: string; label: string | null; hidden: number; sector: string | null };
 export async function listOverrides() {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_CACHE_TAG, SALES_ERP_CACHE_TAG);
   cacheLife("days");
   return q<Override>("SELECT code, label, hidden, sector FROM app.sales_departments");
 }
@@ -14,7 +14,7 @@ export async function listOverrides() {
 /** Sales departments from Postgres with the admin's rename/hide overrides applied (hidden ones dropped unless `all`). */
 export async function getSalesSectors(all = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_CACHE_TAG, SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const [overrides, sectors] = await Promise.all([listOverrides(), getSectors()]);
   const ov = new Map(overrides.map((o) => [o.code, o]));

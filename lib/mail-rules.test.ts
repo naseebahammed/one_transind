@@ -72,3 +72,10 @@ test("Pavati's daily PDF is mapped, other PDFs are not", () => {
   assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "pavati@transindgroup.com"), ["Pavati daily PDF"]);
   assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "someone@transindgroup.com"), []);
 });
+
+test("Fleet expense report is mapped only from unnik", () => {
+  const names = (file: string, sender: string) => rulesFor(file, sender).map((rule) => rule.name);
+  assert.deepEqual(names("Vehicle Expense report.xlsx", "unnik@transindgroup.com"), ["Fleet expense report"]);
+  assert.deepEqual(names("Fleet Expense Report 2026.xlsx", "unnik@transindgroup.com"), ["Fleet expense report"]);
+  assert.deepEqual(names("Vehicle Expense report.xlsx", "someone@transindgroup.com"), []);
+});

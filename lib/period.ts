@@ -2,11 +2,11 @@ import { cacheLife, cacheTag } from "next/cache";
 import { validateSqlTableIdentifier } from "@/lib/input-validation";
 import { periodOf } from "@/lib/period-calc";
 import { pg } from "@/lib/pg";
-import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
 
 async function maxDate(tableIdentifier: string) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   let safeTable = validateSqlTableIdentifier(tableIdentifier);
   if (safeTable === "app.sales_inv") {

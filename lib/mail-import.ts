@@ -8,6 +8,7 @@ import { pickCompany, rulesFor } from "@/lib/mail-rules";
 import { fullyLoadedMessages, mailSkipReason } from "@/lib/mail-skip";
 import { legacyXlsToXlsx } from "@/lib/pos-file";
 import { loadSalonPdf } from "@/lib/pos-pdf-load";
+import { loadFleetExpenseFile } from "@/lib/fleet-expense-records";
 import { loadReportFile, refresh } from "@/lib/report-load";
 import { loadSalesReport, SALES_REPORT_TYPES } from "@/lib/sales-report-load";
 import { inspectWorkbookArchive, sanitizeUploadFileName } from "@/lib/upload-security";
@@ -65,7 +66,13 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
         }
         const upload: Upload = { companyId: picked.company.id, section: rule.type, name: sanitizeUploadFileName(attachment.name), type: archive.mimeType, buf: file, branchId, uploadedBy: "mail import" };
         try {
-          const { rows, ok } = rule.type === "salon_pdf" ? await loadSalonPdf(upload) : SALES_REPORT_TYPES.includes(rule.type) ? await loadSalesReport(rule.type, file) : await loadReportFile(rule.type, picked.company, upload, new Date().getFullYear());
+          const { rows, ok } = rule.type === "salon_pdf"
+            ? await loadSalonPdf(upload)
+            : rule.type === "fleet_expense"
+              ? await loadFleetExpenseFile(file)
+              : SALES_REPORT_TYPES.includes(rule.type)
+                ? await loadSalesReport(rule.type, file)
+                : await loadReportFile(rule.type, picked.company, upload, new Date().getFullYear());
           await addLog(`Mail import: ${rule.name} (${upload.name})`, true, rows);
           await record(true, ok);
           line("loaded", ok);

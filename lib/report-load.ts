@@ -28,7 +28,7 @@ export function refresh(inRoute = false) {
   const expire = inRoute ? (tag: string) => revalidateTag(tag, { expire: 0 }) : updateTag;
   expire(REPORTS_CACHE_TAG);
   expire(SALES_CACHE_TAG);
-  for (const p of ["/admin/finance", "/admin/data-status", "/admin/activity", "/real-estate", "/real-estate/overview", "/real-estate/details", "/restaurants", "/finance", "/dashboard", "/health-beauty", "/retail", "/sales"]) revalidatePath(p);
+  for (const p of ["/admin/finance", "/admin/data-status", "/admin/activity", "/real-estate", "/real-estate/overview", "/real-estate/details", "/restaurants", "/finance", "/dashboard", "/health-beauty", "/retail", "/sales", "/logistics", "/logistics/fleet-expenses"]) revalidatePath(p);
   revalidatePath("/admin", "layout");
 }
 const monthNames = (rows: { year: number; month: number }[]) => [...new Set(rows.map((r) => `${MONTHS[r.month]} ${r.year}`))].join(", ");

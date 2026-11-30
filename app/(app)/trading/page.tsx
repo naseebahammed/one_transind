@@ -32,22 +32,23 @@ type DeptPromise = ReturnType<typeof getBreakdown>;
 type StatsPromise = ReturnType<typeof getStats>;
 type DrillPromise = ReturnType<typeof getDrill>;
 
-async function SalesKpi({ deptPromise, mn, language }: { deptPromise: DeptPromise; mn: string; language: Language }) {
-  const dept = await deptPromise;
-  const tot = sum(dept.rows.map((r) => r.value));
+async function SalesKpi({ deptPromise, doSalesPromise, mn, language }: { deptPromise: DeptPromise; doSalesPromise: Promise<number>; mn: string; language: Language }) {
+  const [dept, doSales] = await Promise.all([deptPromise, doSalesPromise]);
+  const tot = sum(dept.rows.map((r) => r.value)) + (dept.doIncluded ? 0 : doSales);
   const translate = translator(language);
-  return <Kpi label={`${translate("Sales")} ${mn}`} value={`${fmt(tot / 1e6, 2)} M`} delta={fmt(tot)} up />;
+  return <Kpi label={`${translate("Total Posted + DO Sales")} ${mn}`} value={`${fmt(tot / 1e6, 2)} M`} delta={fmt(tot)} up />;
 }
 
 async function DoSalesKpi({ doSalesPromise, deptPromise, mn, language }: { doSalesPromise: Promise<number>; deptPromise: DeptPromise; mn: string; language: Language }) {
-  // Finalized DOs are not yet delivered and posted, so they are separate from posted sales; the total is the two added together.
-  const doSales = await doSalesPromise;
-  const total = doSales + sum((await deptPromise).rows.map((r) => r.value));
+  // Once app.sales_do exists the department rows already include finalized DOs; before that they are posted only, so the DOs are added here.
+  const [doSales, dept] = [await doSalesPromise, await deptPromise];
+  const rowsTotal = sum(dept.rows.map((r) => r.value));
+  const posted = dept.doIncluded ? rowsTotal - doSales : rowsTotal;
   const translate = translator(language);
   return (
     <>
       <Kpi label={`${translate("DO Sales (Finalized - Yet to Deliver & Post)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} />
-      <Kpi label={`${translate("Total Posted + DO Sales")} ${mn}`} value={`${fmt(total / 1e6, 2)} M`} delta={fmt(total)} up />
+      <Kpi label={`${translate("Posted Sales")} ${mn}`} value={`${fmt(posted / 1e6, 2)} M`} delta={fmt(posted)} up />
     </>
   );
 }
@@ -200,8 +201,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
     requireUser("trading"),
     getLanguage(),
     searchParams,
-    getOverview(),
-    getMonthly(),
+    getOverview(true),
+    getMonthly([], true),
   ]);
   const translate = translator(language);
   const rawM = Number(m);
@@ -212,13 +213,13 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const pp = parsePath(p), cp = parsePath(c);
 
   // Kick off all heavy ERP queries immediately so each KPI and panel streams in independently.
-  const prowPromise = getDrill(month, "p", pp, [], year);
+  const prowPromise = getDrill(month, "p", pp, [], year, true);
   const plabPromise = pp.length ? getDrillLabels(month, "p", pp) : Promise.resolve([] as string[]);
-  const crowPromise = getDrill(month, "c", cp, [], year);
+  const crowPromise = getDrill(month, "c", cp, [], year, true);
   const clabPromise = cp.length ? getDrillLabels(month, "c", cp) : Promise.resolve([] as string[]);
-  const groupsPromise = getStats(month, "group", year);
-  const brandsPromise = getStats(month, "brand", year);
-  const deptPromise = getBreakdown(month, "dept", year);
+  const groupsPromise = getStats(month, "group", year, true);
+  const brandsPromise = getStats(month, "brand", year, true);
+  const deptPromise = getBreakdown(month, "dept", year, true);
   const doSalesPromise = getFinalizedDoSales(monthRange(year, month));
 
   const mn = month === "all" ? `${translate("All months")} ${year}` : `${MONTHS[month]} ${year}`;
@@ -235,7 +236,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
       </div>
       <div className="kpis">
         <Suspense fallback={<KpiSkeleton />}>
-          <SalesKpi deptPromise={deptPromise} mn={mn} language={language} />
+          <SalesKpi deptPromise={deptPromise} doSalesPromise={doSalesPromise} mn={mn} language={language} />
         </Suspense>
         <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
           <DoSalesKpi doSalesPromise={doSalesPromise} deptPromise={deptPromise} mn={mn} language={language} />

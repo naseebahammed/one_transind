@@ -1,48 +1,83 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { cleanText } from "@/lib/input-validation";
 import { getPeriod } from "@/lib/period";
+import { periodOf } from "@/lib/period-calc";
 import { pg } from "@/lib/pg";
 import { departmentsWithManual, readManualSales, salesWithManual } from "@/lib/manual-sales";
-import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
+import { SALES_COLUMNS, withFinalizedDo } from "@/lib/sales-with-do";
 import { salesTable } from "@/lib/server-config";
 
 // Sales value = IN-DTS and IN-OT invoices plus CR credit notes (already negative), from app.sales_inv: every ERP row of those types, without tax (migrations 023, 033). Data starts 2026-08-09.
 // Validated via salesTable() so only strict identifier syntax (schema.table or table) can ever be interpolated; trailing "s" is the table alias.
 // Plus the departments typed in by hand in data/manual-sales.json (the ERP does not carry them).
 const departments = () => departmentsWithManual();
-const salesSource = () => `${salesWithManual(salesTable())} s`;
+const salesSource = async (withDo = false) => salesSourceOf(salesTable(), SALES_COLUMNS.lines, withDo);
 
 export async function hasSalesView(
-  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes" | "app.sales_stats_monthly",
+  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes" | "app.sales_stats_monthly" | "app.sales_do" | "app.sales_item_daily",
 ): Promise<boolean> {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const { rows: [row] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass($1)::text AS reg`, [view]);
   return Boolean(row?.reg);
 }
 
+/** True when finalized DO lines should be added (Trading and Sales pass withDo): only where the sales source is app.sales_inv and app.sales_do exists. */
+async function doEnabled(withDo: boolean): Promise<boolean> {
+  return withDo && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_do"));
+}
+
+async function latestDoDate(): Promise<string | null> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("days");
+  const { rows: [row] } = await pg.query<{ d: string | null }>(`SELECT MAX("DOC_DATE")::text AS d FROM app.sales_do`);
+  return row?.d ?? null;
+}
+
+/** "This month" and its last day. With DOs, the latest DO date counts too, so DOs dated after the last posted day are not cut off. */
+async function periodFor(withDo: boolean) {
+  const posted = await getPeriod(salesTable());
+  if (!(await doEnabled(withDo))) return posted;
+  const postedDate = `${posted.cur}-${String(posted.day).padStart(2, "0")}`;
+  const doDate = await latestDoDate();
+  return doDate && doDate > postedDate ? periodOf(doDate) : posted;
+}
+
+/** Source for a rollup (or the full lines): the manual rows added, then the finalized DO lines when withDo. */
+async function salesSourceOf(base: string, columns: readonly string[], withDo: boolean): Promise<string> {
+  return (await doEnabled(withDo)) ? withFinalizedDo(salesWithManual(base), columns) : `${salesWithManual(base)} s`;
+}
+
 /** Compact daily rollup for summary queries (date, department, doc_type, net amount/cost); falls back to salesTable() if app.sales_daily is not present. */
-async function summarySalesSource(): Promise<string> {
+async function summarySalesSource(withDo = false): Promise<string> {
   const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily")) ? "app.sales_daily" : salesTable();
-  return `${salesWithManual(base)} s`;
+  return salesSourceOf(base, SALES_COLUMNS.summary, withDo);
 }
 
 /** Compact daily rollup by department, customer group, brand, and doc_type; falls back to salesTable() if app.sales_daily_dims is not present. */
-async function dimsSalesSource(): Promise<string> {
+async function dimsSalesSource(withDo = false): Promise<string> {
   const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily_dims")) ? "app.sales_daily_dims" : salesTable();
-  return `${salesWithManual(base)} s`;
+  return salesSourceOf(base, SALES_COLUMNS.dims, withDo);
 }
 
 /** Compact daily rollup by customer and brand; falls back to salesTable() if app.sales_customer_daily is not present. */
-async function customerSalesSource(): Promise<string> {
+async function customerSalesSource(withDo = false): Promise<string> {
   const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_customer_daily")) ? "app.sales_customer_daily" : salesTable();
-  return `${salesWithManual(base)} s`;
+  return salesSourceOf(base, SALES_COLUMNS.customer, withDo);
 }
 
 /** Compact daily rollup by salesman, brand, department, category, and doc_type; falls back to salesTable() if app.sales_salesman_daily is not present. */
 async function salesmanSalesSource(): Promise<string> {
   const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : salesTable();
+  return `${salesWithManual(base)} s`;
+}
+
+/** Daily rollup by brand and item (amount and quantity); falls back to salesTable() if app.sales_item_daily is not present. */
+async function itemSalesSource(): Promise<string> {
+  const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_item_daily")) ? "app.sales_item_daily" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 
@@ -80,11 +115,11 @@ type Hist = { year: number; month: number; value: number; cost: number; creditNo
 type Cust = { id: string; name: string; category: string; group: string; months: number[]; ytd: number; mtd: number; lastMonth: number; brands: { name: string; value: number; lastMonth: number }[] };
 
 /** Sales and cost per year and month, all history (full months; only the month still running is partial). */
-async function getHistory(): Promise<Hist[]> {
+async function getHistory(withDo = false): Promise<Hist[]> {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
-  const table = await summarySalesSource();
+  const table = await summarySalesSource(withDo);
   const { rows } = await pg.query<Hist>(
     `SELECT EXTRACT(year FROM "DOC_DATE")::int AS year, EXTRACT(month FROM "DOC_DATE")::int AS month,
             SUM("NET_AMOUNT")::float8 AS value, SUM("NET_COST")::float8 AS cost,
@@ -94,11 +129,11 @@ async function getHistory(): Promise<Hist[]> {
 }
 
 /** The latest month (up to the latest data day) plus the current year's monthly totals; `beforeToDate` is the month before it over the same days. */
-export async function getOverview() {
+export async function getOverview(withDo = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
-  const [table, { year, month, day, before }] = await Promise.all([summarySalesSource(), getPeriod(salesTable())]);
+  const [table, { year, month, day, before }] = await Promise.all([summarySalesSource(withDo), periodFor(withDo)]);
   const [{ rows }, { rows: [prev] }] = await Promise.all([
     pg.query<Hist>(
       `SELECT EXTRACT(year FROM "DOC_DATE")::int AS year, EXTRACT(month FROM "DOC_DATE")::int AS month,
@@ -115,9 +150,9 @@ export async function getOverview() {
 /** Brands and their top items for the latest month (up to the latest data day) and the same days of the month before. */
 export async function getOverviewBrands() {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
-  const table = salesSource();
+  const table = await itemSalesSource(); // two months of brand and item sums: the item rollup, not the ~8M invoice lines
   const { cur, before, day } = await getPeriod(salesTable());
   const curStart = `${cur}-01`, beforeStart = `${before}-01`;
   const { rows } = await pg.query<{ k: string; b: string; i: string; v: number; u: number }>(
@@ -144,7 +179,7 @@ export async function getOverviewBrands() {
 /** Top customers by year-to-date sales, with monthly series and brand split for the latest month (up to the latest data day). */
 export async function getCustomers(pickYear?: number, pickMonth?: number) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const [table, latest] = await Promise.all([customerSalesSource(), getPeriod(salesTable())]);
   let { year, month, day } = latest;
@@ -200,21 +235,22 @@ export type Row = { key: string; value: number; cost: number; creditNotes: numbe
 const ymOf = (y: number, m: number) => `${y + Math.floor(m / 12)}-${String((((m % 12) + 12) % 12) + 1).padStart(2, "0")}-01`;
 
 /** One month of sales split by a dimension, with cost, credit notes and the previous month's sales. */
-export async function getBreakdown(month: MonthPick, by: Dim, pickYear?: number) {
+export async function getBreakdown(month: MonthPick, by: Dim, pickYear?: number, withDo = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
-  const table = salesSource();
+  const table = await salesSource(withDo);
+  // The salesman rollup has no DO twin, so salesman and category read the full lines when DOs are added.
   const dimTable =
     by === "dept"
-      ? await summarySalesSource()
+      ? await summarySalesSource(withDo)
       : by === "brand" || by === "group"
-        ? await dimsSalesSource()
-        : by === "salesman" || by === "category"
+        ? await dimsSalesSource(withDo)
+        : (by === "salesman" || by === "category") && !(await doEnabled(withDo))
           ? await salesmanSalesSource()
           : table;
   const { start: safeMonth, months } = pickSpan(month);
-  const period = await getPeriod(salesTable()), year = pickYear ?? period.year, days = spanDays(period, month, year);
+  const period = await periodFor(withDo), year = pickYear ?? period.year, days = spanDays(period, month, year);
   const cur = ymOf(year, safeMonth), before = months === 12 ? ymOf(year - 1, 0) : ymOf(year, safeMonth - months), d = DIMENSIONS[by];
   const [{ rows }, { rows: [n] }] = await Promise.all([
     pg.query<{ k: string; ym: string; v: number; c: number; cr: number }>(
@@ -230,13 +266,13 @@ export async function getBreakdown(month: MonthPick, by: Dim, pickYear?: number)
     if (r.ym === cur) { x.value = r.v; x.cost = r.c; x.creditNotes = r.cr; } else x.lastMonth = r.v;
     map.set(r.k, x);
   }
-  return { year, rows: [...map.values()].filter((r) => r.value || r.lastMonth).sort((a, b) => b.value - a.value), customers: n.customers, items: n.items };
+  return { year, rows: [...map.values()].filter((r) => r.value || r.lastMonth).sort((a, b) => b.value - a.value), customers: n.customers, items: n.items, doIncluded: await doEnabled(withDo) };
 }
 
 /** Delivery routes and drivers for one month, from the sales documents (no fleet or warehouse source exists). */
 export async function getRoutes(month: number) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const safeMonth = clampMonth(month);
   const [table, period] = await Promise.all([routeSalesSource(), getPeriod(salesTable())]);
@@ -286,23 +322,23 @@ const LEVELS = {
 } as const;
 
 /** One level of a drill-down for a month: p = department > brand > item, c = customer group > customer > brand > item. */
-export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[], depts: string[] = [], pickYear?: number) {
+export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[], depts: string[] = [], pickYear?: number, withDo = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const useSummaryP = kind === "p" && path.length === 0 && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily"));
   const useDimsP = !useSummaryP && kind === "p" && path.length === 1 && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily_dims"));
   const fastRollupP = useSummaryP || useDimsP;
   const table = useSummaryP
-    ? await summarySalesSource()
+    ? await summarySalesSource(withDo)
     : useDimsP
-      ? await dimsSalesSource()
+      ? await dimsSalesSource(withDo)
       : kind === "c" && path.length <= 1
-        ? await customerSalesSource()
-        : salesSource();
+        ? await customerSalesSource(withDo)
+        : await salesSource(withDo);
   const { start: safeMonth, months } = pickSpan(month);
   const safeDepts = depts.map((d) => cleanText(d, 40));
-  const period = await getPeriod(salesTable()), year = pickYear ?? period.year, days = spanDays(period, month, year);
+  const period = await periodFor(withDo), year = pickYear ?? period.year, days = spanDays(period, month, year);
   const ym = [ymOf(year, safeMonth), months === 12 ? ymOf(year - 1, 0) : ymOf(year, safeMonth - months), ymOf(year - 1, safeMonth), ymOf(year - 2, safeMonth)];
   if (path.length >= LEVELS[kind].length) return []; // a path as deep as the leaf level (or deeper, e.g. from a hand-edited URL) has no children
   const level = LEVELS[kind][path.length];
@@ -330,7 +366,7 @@ export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[]
 
 async function getDrillLabel(kind: "p" | "c", depth: number, rawKey: string): Promise<string> {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const safeKey = cleanText(rawKey, 120);
   if (!safeKey || safeKey === "-") return safeKey || "-";
@@ -350,7 +386,7 @@ async function getDrillLabel(kind: "p" | "c", depth: number, rawKey: string): Pr
     return row?.label || safeKey;
   }
   if ((kind === "p" && depth === 2) || (kind === "c" && depth === 3)) {
-    const table = salesSource();
+    const table = await salesSource();
     const { rows: [row] } = await pg.query<{ label: string }>(
       `SELECT "ITEM_NAME" AS label FROM ${table} WHERE "ITEM_CODE" = $1 AND "ITEM_NAME" IS NOT NULL LIMIT 1`,
       [safeKey],
@@ -366,13 +402,13 @@ export async function getDrillLabels(_month: MonthPick, kind: "p" | "c", path: s
 }
 
 /** Monthly sales per year (all years), optionally for a list of departments (one department, or all of a sector's). */
-export async function getMonthly(depts: string[] = []) {
+export async function getMonthly(depts: string[] = [], withDo = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const safeDepts = depts.map((d) => cleanText(d, 40));
-  if (!safeDepts.length) return (await getHistory()).map(({ year, month, value }) => ({ year, month, value }));
-  const table = await summarySalesSource();
+  if (!safeDepts.length) return (await getHistory(withDo)).map(({ year, month, value }) => ({ year, month, value }));
+  const table = await summarySalesSource(withDo);
   const { rows } = await pg.query<{ year: number; month: number; value: number }>(
     `SELECT EXTRACT(year FROM "DOC_DATE")::int AS year, EXTRACT(month FROM "DOC_DATE")::int AS month, SUM("NET_AMOUNT")::float8 AS value
      FROM ${table} WHERE COALESCE("DEPT_CODE",'-') = ANY($1) GROUP BY 1,2 ORDER BY 1,2`, [safeDepts]);
@@ -382,7 +418,7 @@ export async function getMonthly(depts: string[] = []) {
 /** Department list with year-to-date sales, cost and previous-year YTD up to the same day of the latest month. */
 export async function getSectors() {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const [table, { year, month, day }] = await Promise.all([summarySalesSource(), getPeriod(salesTable())]);
   const thisYear = `s."DOC_DATE" >= make_date(($1)::int,1,1)`;
@@ -397,15 +433,15 @@ export async function getSectors() {
 }
 
 /** Per group or brand: sales, cost, items and customers for one month. */
-export async function getStats(month: MonthPick, by: "group" | "brand", pickYear?: number) {
+export async function getStats(month: MonthPick, by: "group" | "brand", pickYear?: number, withDo = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const { start: safeMonth, months } = pickSpan(month);
-  const period = await getPeriod(salesTable()), year = pickYear ?? period.year;
+  const period = await periodFor(withDo), year = pickYear ?? period.year;
   const monthStart = ymOf(year, safeMonth);
   // Single-month reads hit the tiny pre-aggregated app.sales_stats_monthly view instead of scanning ~8M sales_inv rows.
-  if (months === 1 && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_stats_monthly"))) {
+  if (months === 1 && salesTable() === "app.sales_inv" && !(await doEnabled(withDo)) && (await hasSalesView("app.sales_stats_monthly"))) {
     const { rows } = await pg.query<{ key: string; value: number; cost: number; items: number; customers: number }>(
       `SELECT key AS key, value::float8 AS value, cost::float8 AS cost, items::int AS items, customers::int AS customers
        FROM app.sales_stats_monthly WHERE month = $1::date AND kind = $2 ORDER BY value DESC`,
@@ -423,7 +459,7 @@ export async function getStats(month: MonthPick, by: "group" | "brand", pickYear
     }
     return rows;
   }
-  const table = salesSource();
+  const table = await salesSource(withDo);
   const col = by === "group" ? `COALESCE("GROUP_NAME",'-')` : `COALESCE("BRAND",'-')`;
   const { rows } = await pg.query<{ key: string; value: number; cost: number; items: number; customers: number }>(
     `SELECT ${col} AS key, SUM("NET_AMOUNT")::float8 AS value, SUM("NET_COST")::float8 AS cost,
@@ -435,9 +471,9 @@ export async function getStats(month: MonthPick, by: "group" | "brand", pickYear
 /** Salesmen with sales for one month. */
 export async function getSalesmen(month: number) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
-  const table = salesSource();
+  const table = await salesSource();
   const safeMonth = clampMonth(month);
   const period = await getPeriod(salesTable()), { year } = period;
   const { rows } = await pg.query<{ name: string; value: number; customers: number; docs: number }>(
@@ -447,13 +483,13 @@ export async function getSalesmen(month: number) {
 }
 
 /** Total sales and credit notes for one period, optionally narrowed to a list of department codes. */
-export async function getSalesReturns(month: MonthPick, depts: string[] = [], pickYear?: number) {
+export async function getSalesReturns(month: MonthPick, depts: string[] = [], pickYear?: number, withDo = false) {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("days");
   const { start: safeMonth, months } = pickSpan(month);
   const safeDepts = depts.map((d) => cleanText(d, 40));
-  const [table, period] = await Promise.all([summarySalesSource(), getPeriod(salesTable())]);
+  const [table, period] = await Promise.all([summarySalesSource(withDo), periodFor(withDo)]);
   const year = pickYear ?? period.year, days = spanDays(period, month, year);
   const params: (string | string[])[] = [ymOf(year, safeMonth)];
   let deptWhere = "";

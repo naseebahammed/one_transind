@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "060_drop_delivery_variances");
+  assert.equal(LATEST_MIGRATION_ID, "066_sales_item_daily");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -484,6 +484,17 @@ test("migrate applies 059_sales_inv: only renames app.sales_clean and its indexe
   assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE)\b/i);
 });
 
+test("migrate applies 061_sales_do: only creates app.sales_do from finalized DO lines, nothing is dropped", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "061_sales_do");
+  const record = executed.find((step) => step.params?.[0] === "061_sales_do");
+  assert.ok(record, "expected 061 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_do AS/);
+  assert.match(sql, /"DOC_TYPE" = ''''DO'''' AND upper\("TRANS_STATUS"\) = ''''FINALIZED''''/);
+  assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
+});
+
 test("migrate applies 060_drop_delivery_variances: drops only the variance view and table", async () => {
   const executed: { sql: string; params?: unknown[] }[] = [];
   await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "060_drop_delivery_variances");
@@ -493,4 +504,53 @@ test("migrate applies 060_drop_delivery_variances: drops only the variance view 
   assert.match(sql, /DROP VIEW IF EXISTS rpt\.delivery_variances/);
   assert.match(sql, /DROP TABLE IF EXISTS app\.delivery_variances/);
   assert.equal((sql.match(/DROP /g) ?? []).length, 2);
+});
+
+test("migrate applies 063_drop_sales_monthly: drops only the unused monthly summary", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "063_drop_sales_monthly");
+  const record = executed.find((step) => step.params?.[0] === "063_drop_sales_monthly");
+  assert.ok(record, "expected 063 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /DROP MATERIALIZED VIEW IF EXISTS app\.sales_monthly/);
+  assert.equal((sql.match(/DROP /g) ?? []).length, 1);
+});
+
+test("migrate applies 064_drop_redundant_sales_indexes: drops six indexes, each only if its covering index exists", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "064_drop_redundant_sales_indexes");
+  const record = executed.find((step) => step.params?.[0] === "064_drop_redundant_sales_indexes");
+  assert.ok(record, "expected 064 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.equal((sql.match(/DROP INDEX IF EXISTS/g) ?? []).length, 6);
+  assert.equal((sql.match(/IF to_regclass\(''app\.\w+''\) IS NOT NULL/g) ?? []).length, 6);
+  assert.match(sql, /to_regclass\(''app\.sales_inv_date_cust''\)[^;]*DROP INDEX IF EXISTS app\.sales_inv_doc_date;/);
+  assert.doesNotMatch(sql, /sales_inv_date_cust;|_uniq;/);
+});
+
+test("migrate applies 065_drop_unused_tables: stops if any of the six has rows, then drops only those six", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "065_drop_unused_tables");
+  const record = executed.find((step) => step.params?.[0] === "065_drop_unused_tables");
+  assert.ok(record, "expected 065 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  const names = ["customer_opportunities", "hr_leave_requests", "hr_expiring_documents", "locations", "departments", "channels"];
+  assert.match(sql, /^\s*SELECT 1 \/ \(CASE WHEN /);
+  assert.ok(sql.indexOf("SELECT 1 /") < sql.indexOf("DROP TABLE"), "guard runs before any drop");
+  for (const name of names) {
+    assert.ok(sql.includes(`EXISTS (SELECT 1 FROM app.${name})`));
+    assert.ok(sql.includes(`DROP TABLE app.${name};`));
+  }
+  assert.equal((sql.match(/DROP /g) ?? []).length, 6);
+});
+
+test("migrate applies 066_sales_item_daily additively: item rollup with a unique index for concurrent refresh", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "066_sales_item_daily");
+  const record = executed.find((step) => step.params?.[0] === "066_sales_item_daily");
+  assert.ok(record, "expected 066 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_item_daily AS/);
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS sales_item_daily_uniq ON app\.sales_item_daily/);
+  assert.doesNotMatch(sql, /(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)/i);
 });

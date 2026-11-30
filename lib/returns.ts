@@ -5,7 +5,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { hasSalesView } from "@/lib/data";
 import { q } from "@/lib/db";
 import { roundMoney } from "@/lib/money";
-import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { SALES_CACHE_TAG, SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
 
 export type ReturnRow = { name: string; returns: number; sales: number; ratePct: number | null };
 export type Returns = { returns: number; sales: number; bySupervisor: ReturnRow[]; byBrand: ReturnRow[] };
@@ -19,7 +19,7 @@ const rows = (list: { name: string; returns: number; sales: number; grossSales: 
 
 export async function getReturns(periodIso: string): Promise<Returns> {
   "use cache";
-  cacheTag(SALES_CACHE_TAG);
+  cacheTag(SALES_CACHE_TAG, SALES_ERP_CACHE_TAG);
   cacheLife("days");
   // Single pass over the compact app.sales_salesman_daily rollup (or app.sales_inv fallback) for the month, grouping by supervisor and by brand via GROUPING SETS.
   // The salesman master is keyed by code but the ERP copy has only the name, so one master row is picked per name (an active one first), as the target tracking does.
