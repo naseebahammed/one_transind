@@ -9,7 +9,7 @@ const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".j
 export async function GET(req: Request, { params }: { params: Promise<{ file?: string[] }> }) {
   await requireUser("trading");
   const parts = (await params).file;
-  if (!parts) return Response.redirect(new URL("/v2/trading-distribution.html", req.url), 307);
+  if (!parts) return new Response(null, { status: 307, headers: { Location: "/v2/trading-distribution.html" } });
   const path = normalize(join(ROOT, ...parts));
   const type = TYPES[extname(path)];
   if (!type || !path.startsWith(ROOT + sep)) return new Response(null, { status: 404 });

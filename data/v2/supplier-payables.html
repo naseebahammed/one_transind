@@ -9,7 +9,7 @@ main{padding:16px 20px;max-width:1500px;margin:auto}
 .note{color:var(--mut);font-size:12px;margin:4px 0 10px}.warnbox{background:#eef3ff;border:1px solid #c9d8ff;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}.kpi small{color:var(--mut);display:block}.kpi b{font-size:22px;font-weight:600}.kpi i{font-style:normal;font-size:11px;color:var(--mut);display:block}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:14px;margin-bottom:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:hidden;margin-bottom:14px}.grid .card{margin-bottom:0}
 .card h3{margin:0 0 8px;font-size:13px;font-weight:600}.ch{position:relative;height:300px}
 .tw{overflow:auto;max-height:560px}table{border-collapse:collapse;width:100%;font-size:12px}
@@ -21,6 +21,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#eef3ff}tr.sel td{backgroun
 select,input{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff}.srch{width:240px}
 .tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600}.t-red{background:#fde8e8;color:var(--neg)}.t-amb{background:#fff1d6;color:#a86a00}.t-grn{background:#e0f5e9;color:var(--pos)}.t-gry{background:#eceff3;color:#556}
 ul{margin:0;padding-left:18px}li{margin:3px 0}
+@media(max-width:700px){main{padding:12px 10px}.card{padding:10px}}
 </style></head><body>
 <header><h1>Supplier Payables Dashboard</h1><p id="sub"></p></header>
 <main id="main"><div style="padding:30px;color:#6b7686">Loading data…</div></main>
