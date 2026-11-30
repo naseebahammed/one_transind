@@ -35,7 +35,8 @@ Main users and roles: Executive Leadership, Finance & Accounting Managers, Opera
 - Tables so far:
   - App schema tables: `app.companies`, `app.sectors`, `app.property_types`, `app.accounts`, `app.company_figures`, `app.daily_sales`, `app.imports`, `app.sales_departments`, `app.schema_migrations`, `app.log`
   - Views: `app.daily_sales_monthly`
-  - External ERP views: `public.invs_daily_sales_v` (configured via `SALES_TABLE` in `.env.local`)
+  - Sales source: `app.sales_inv` (the app's copy of the ERP sales: IN-DTS and IN-OT invoices plus CR credit notes, without tax), configured via `SALES_TABLE` in `.env.local`. Pages read the `app.sales_*` summary views built on it.
+  - External ERP view: `public.invs_daily_sales_v` (READ-ONLY; the source `app.sales_inv` is built from)
 - Naming conventions: snake_case table and column names, plural nouns for entity tables, `id` as primary key or explicit composite keys, timestamp fields (`created`, `updated`, `applied`).
 - Schema changes always go through migration files. In this project, migrations are defined in the `MIGRATIONS` array in `lib/schema.ts`. Never edit a migration that has already shipped, and never edit the database structure by hand.
 - Any company ERP or Oracle database view is READ-ONLY. Never write to it or attempt schema modifications on external tables.
