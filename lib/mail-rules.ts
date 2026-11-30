@@ -39,6 +39,8 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Top Perfume monthly sales", type: "branch_blocks", sender: /^unnik@transindgroup\.com$/i, file: /top\s*perfume.*\.xlsx$/i, company: { sector: SECTOR.healthBeauty, name: /top\s*perfume/i } }, // the file name is a guess; this sender also mails the Group Daily and Restaurant reports, so it must name Top Perfume
   // The file name and branch are guesses from the dsr test file: a wrong one fails safe (skipped, or "0 branches match"), it never loads into another branch.
   { name: "Dukan Food monthly sales", type: "dukan", sender: /^naseeb@transindgroup\.com$/i, file: /duk?h?an.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /duk?h?an/i }, branch: /umm\s*salal/i },
+  // Arrives as an old-format .xls (converted on load). The "-SUMMARY" copy has old dates and is not matched.
+  { name: "Dukan Food deposit", type: "dukan", file: /^dukan-total.*\.xls$/i, company: { sector: SECTOR.retail, name: /^dukhan foods$/i }, branch: /^ummusalal$/i },
   { name: "Salesman targets", type: "masters", sender: /^shafi@/i, file: /^daily sales report/i, company: trading },
 ];
 

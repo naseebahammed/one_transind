@@ -6,6 +6,7 @@ import { addLog, q, q1 } from "@/lib/db";
 import { downloadAttachment, listAttachments, markMessageRead } from "@/lib/mail-graph";
 import { pickCompany, rulesFor } from "@/lib/mail-rules";
 import { fullyLoadedMessages, mailSkipReason } from "@/lib/mail-skip";
+import { legacyXlsToXlsx } from "@/lib/pos-file";
 import { loadReportFile, refresh } from "@/lib/report-load";
 import { loadSalesReport, SALES_REPORT_TYPES } from "@/lib/sales-report-load";
 import { inspectWorkbookArchive, sanitizeUploadFileName } from "@/lib/upload-security";
@@ -19,7 +20,9 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
   // Oldest first: a loader replaces what is on file for its month or day, so the newest mail must be loaded last.
   const attachments = (await listAttachments()).sort((a, b) => a.received.localeCompare(b.received));
   for (const attachment of attachments) {
-    const skip = mailSkipReason(attachment.name, attachment.size, MAX_UPLOAD_BYTES);
+    // An old-format .xls is tried only when a rule names it; it is converted to .xlsx once downloaded.
+    const legacy = /\.xls$/i.test(attachment.name) && rulesFor(attachment.name, attachment.sender).length > 0;
+    const skip = mailSkipReason(legacy ? `${attachment.name}x` : attachment.name, attachment.size, MAX_UPLOAD_BYTES);
     const base = { received: attachment.received, sender: attachment.sender, file: attachment.name };
     if (skip) {
       // Old-format .xls files are the POS reports mailed beside the deposit book; they don't keep a mail unread.
@@ -46,7 +49,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
       }
       const record = (ok: boolean, note: string) => q("INSERT INTO app.mail_imports(message_id, attachment_id, rule, file_name, ok, note) VALUES($1,$2,$3,$4,$5,$6)", [attachment.messageId, attachment.attachmentId, rule.name, attachment.name, ok, note]);
       try {
-        file ??= await downloadAttachment(attachment);
+        file ??= legacy ? legacyXlsToXlsx(await downloadAttachment(attachment)) : await downloadAttachment(attachment);
         const archive = inspectWorkbookArchive(file);
         if (!archive.ok) throw new Error(archive.error);
         const picked = pickCompany(rule, await listCompanies("", rule.company.sector));
@@ -76,13 +79,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
       }
     }
   }
-  if (apply) {
-    try {
-      refresh(true);
-    } catch {
-      // The timer has no request to refresh pages from; they pick the new data up when their cache expires or on "Check mail now".
-    }
-  }
+  if (apply) refresh(true);
   // Mails that are fully loaded and still unread become read; the others stay unread.
   const unread = new Map(attachments.filter((a) => !a.isRead).map((a) => [a.messageId, a]));
   for (const id of fullyLoadedMessages(outcomes)) {

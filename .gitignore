@@ -52,3 +52,6 @@ next-env.d.ts
 /.claude/*.lock
 /.claude/settings.local.json
 /.superpowers/
+
+# mail import task log
+mail-import.log

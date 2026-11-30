@@ -21,14 +21,14 @@ export async function getDocTypeTotals(range: DateRange, finalizedOnly: boolean)
   return fillDocTypes(rows);
 }
 
-/** DO selection (the BI view): IN-OT, IN-DTS, DO and CR, finalized only, for a date range. Needs IN-OT in app.sales_doc_types (migration 053). */
-export async function getDoSelection(range: DateRange): Promise<number> {
+/** Delivery orders (DO) that are finalized but not yet delivered and posted, for a date range. Posted sales (IN-OT, IN-DTS, CR) are not included, so this is never negative. */
+export async function getFinalizedDoSales(range: DateRange): Promise<number> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
   cacheLife("days");
   const [row] = await q<{ value: number }>(
     `SELECT COALESCE(SUM("NET_AMOUNT"), 0)::float8 AS value FROM app.sales_doc_types
-     WHERE "DOC_TYPE" IN ('IN-OT','IN-DTS','DO','CR') AND upper("TRANS_STATUS") = 'FINALIZED' AND "DOC_DATE" >= $1::date AND "DOC_DATE" < ($2::date + 1)`,
+     WHERE "DOC_TYPE" = 'DO' AND upper("TRANS_STATUS") = 'FINALIZED' AND "DOC_DATE" >= $1::date AND "DOC_DATE" < ($2::date + 1)`,
     [range.from, range.to],
   );
   return row?.value ?? 0;

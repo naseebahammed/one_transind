@@ -5,7 +5,7 @@ import Link from "next/link";
 import { getBreakdown, getDrill, getDrillLabels, getMonthly, getOverview, getStats } from "@/lib/data";
 import { fmt, MONTHS, MONTH_NAMES, sum } from "@/lib/format";
 import { link, parsePath } from "@/lib/url";
-import { getDoSelection } from "@/lib/doc-type-report";
+import { getFinalizedDoSales } from "@/lib/doc-type-report";
 import { monthRange } from "@/lib/doc-type-report-helpers";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
@@ -38,9 +38,9 @@ async function SalesKpi({ deptPromise, mn, language }: { deptPromise: DeptPromis
 }
 
 async function DoSalesKpi({ doSalesPromise, deptPromise, mn, language }: { doSalesPromise: Promise<number>; deptPromise: DeptPromise; mn: string; language: Language }) {
-  // Finalized DO selection minus posted sales = what is finalized but not yet delivered and posted.
-  const total = await doSalesPromise;
-  const doSales = total - sum((await deptPromise).rows.map((r) => r.value));
+  // Finalized DOs are not yet delivered and posted, so they are separate from posted sales; the total is the two added together.
+  const doSales = await doSalesPromise;
+  const total = doSales + sum((await deptPromise).rows.map((r) => r.value));
   const translate = translator(language);
   return (
     <>
@@ -212,7 +212,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const groupsPromise = getStats(month, "group", year);
   const brandsPromise = getStats(month, "brand", year);
   const deptPromise = getBreakdown(month, "dept", year);
-  const doSalesPromise = getDoSelection(monthRange(year, month));
+  const doSalesPromise = getFinalizedDoSales(monthRange(year, month));
 
   const mn = month === "all" ? `${translate("All months")} ${year}` : `${MONTHS[month]} ${year}`;
   const monthParam = month === "all" ? "all" : String(month + 1);

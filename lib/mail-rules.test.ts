@@ -54,3 +54,9 @@ test("the Dukan monthly sales file is loaded only from Naseeb and only when it n
   assert.deepEqual(rulesFor("DUKAN-TOTAL.xlsx", "naseeb@transindgroup.com").map((r) => r.type), ["dukan"]);
   assert.deepEqual(rulesFor("DUKAN-TOTAL.xlsx", "someone@example.com"), []);
 });
+
+test("the Dukan Food total book (.xls) is mapped, its summary copy is not", () => {
+  const names = (file: string) => rulesFor(file, "naseeb@transindgroup.com").map((rule) => rule.name);
+  assert.deepEqual(names("DUKAN-TOTAL-NOV-2026.xls"), ["Dukan Food deposit"]);
+  assert.deepEqual(names("DUKAN-TEST -SUMMARY-NOV-2026.xls"), []);
+});
