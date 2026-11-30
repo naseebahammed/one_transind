@@ -15,7 +15,7 @@ const departments = () => departmentsWithManual();
 const salesSource = async (withDo = false) => salesSourceOf(salesTable(), SALES_COLUMNS.lines, withDo);
 
 export async function hasSalesView(
-  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes" | "app.sales_stats_monthly" | "app.sales_do" | "app.sales_item_daily",
+  view: "app.sales_daily" | "app.sales_daily_dims" | "app.sales_customer_daily" | "app.sales_salesman_daily" | "app.sales_doc_routes" | "app.sales_stats_monthly" | "app.sales_do" | "app.sales_item_daily" | "app.sales_returns_reasons",
 ): Promise<boolean> {
   "use cache";
   cacheTag(SALES_ERP_CACHE_TAG);

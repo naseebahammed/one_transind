@@ -7,6 +7,7 @@ import { fmt, MONTHS, MONTH_NAMES, sum } from "@/lib/format";
 import { link, parsePath } from "@/lib/url";
 import { getFinalizedDoSales } from "@/lib/doc-type-report";
 import { monthRange } from "@/lib/doc-type-report-helpers";
+import { getMarketReturns } from "@/lib/market-returns";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { SECTOR } from "@/lib/org";
@@ -79,6 +80,12 @@ async function MarginKpi({ deptPromise, language }: { deptPromise: DeptPromise; 
   const tot = sum(dept.rows.map((r) => r.value)), cost = sum(dept.rows.map((r) => r.cost));
   const translate = translator(language);
   return <Kpi label={translate("Gross margin")} value={`${fmt(mPct(tot, cost), 1)}%`} delta={`${translate("Cost")}: ${fmt(cost / 1e6, 2)} M`} up />;
+}
+
+async function MarketReturnsKpi({ returnsPromise, mn, language }: { returnsPromise: Promise<number | null>; mn: string; language: Language }) {
+  const value = await returnsPromise;
+  const translate = translator(language);
+  return <Kpi label={`${translate("Market returns (damage / expiry)")} ${mn}`} value={value === null ? "–" : `${fmt(value / 1e6, 2)} M`} delta={value === null ? translate("Not set") : fmt(value)} up={false} />;
 }
 
 async function CustomersKpi({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
@@ -221,6 +228,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const brandsPromise = getStats(month, "brand", year, true);
   const deptPromise = getBreakdown(month, "dept", year, true);
   const doSalesPromise = getFinalizedDoSales(monthRange(year, month));
+  const returnsPromise = getMarketReturns(monthRange(year, month));
 
   const mn = month === "all" ? `${translate("All months")} ${year}` : `${MONTHS[month]} ${year}`;
   const monthParam = month === "all" ? "all" : String(month + 1);
@@ -243,6 +251,9 @@ async function Content({ searchParams }: { searchParams: Params }) {
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
           <MarginKpi deptPromise={deptPromise} language={language} />
+        </Suspense>
+        <Suspense fallback={<KpiSkeleton />}>
+          <MarketReturnsKpi returnsPromise={returnsPromise} mn={mn} language={language} />
         </Suspense>
         {month !== "all" && (
           <Suspense fallback={<KpiSkeleton />}>

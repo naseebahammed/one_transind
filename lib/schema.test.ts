@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "064_drop_redundant_sales_indexes");
+  assert.equal(LATEST_MIGRATION_ID, "065_sales_returns_reasons");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -526,4 +526,15 @@ test("migrate applies 064_drop_redundant_sales_indexes: drops six indexes, each 
   assert.equal((sql.match(/IF to_regclass\(''app\.\w+''\) IS NOT NULL/g) ?? []).length, 6);
   assert.match(sql, /to_regclass\(''app\.sales_inv_date_cust''\)[^;]*DROP INDEX IF EXISTS app\.sales_inv_doc_date;/);
   assert.doesNotMatch(sql, /sales_inv_date_cust;|_uniq;/);
+});
+
+test("migrate applies 065_sales_returns_reasons: only creates the credit-note reasons view", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "065_sales_returns_reasons");
+  const record = executed.find((step) => step.params?.[0] === "065_sales_returns_reasons");
+  assert.ok(record, "expected 065 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_returns_reasons AS/);
+  assert.match(sql, /"DOC_TYPE" = ''''CR''''/);
+  assert.doesNotMatch(sql, /(DROP|DELETE|TRUNCATE|UPDATE|ALTER)/i);
 });

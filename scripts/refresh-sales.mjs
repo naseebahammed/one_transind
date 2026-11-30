@@ -8,6 +8,7 @@ await c.query("REFRESH MATERIALIZED VIEW app.sales_inv");
 console.log(`app.sales_inv refreshed in ${Date.now() - t0}ms:`, (await c.query("SELECT count(*) FROM app.sales_inv")).rows[0]);
 const ROLLUPS = [
   "app.sales_do",
+  "app.sales_returns_reasons",
   "app.sales_daily",
   "app.sales_daily_dims",
   "app.sales_customer_daily",
