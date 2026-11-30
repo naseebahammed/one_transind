@@ -236,6 +236,24 @@ export function dailyFromWorkbook(wb: ExcelJS.Workbook) {
   return out;
 }
 
+/** Caps minor drag-fill overruns (up to +20 rooms) in Rms/Avl. to totalRooms and minor same-day turnover (+2) in rooms_occupied to rooms_available; larger errors are left for checkDaily to reject. */
+export function capDailyAvailable(rows: DailyRow[], totalRooms: number): number {
+  let capped = 0;
+  for (const r of rows) {
+    let changed = false;
+    if (totalRooms && r.rooms_available > totalRooms && r.rooms_available <= totalRooms + 20) {
+      r.rooms_available = totalRooms;
+      changed = true;
+    }
+    if (r.rooms_available && r.rooms_occupied > r.rooms_available && r.rooms_occupied <= r.rooms_available + 2) {
+      r.rooms_occupied = r.rooms_available;
+      changed = true;
+    }
+    if (changed) capped++;
+  }
+  return capped;
+}
+
 /** The first impossible day in an upload, or null. totalRooms 0 means the property's room count is not on file. */
 export function checkDaily(rows: DailyRow[], totalRooms: number) {
   for (const r of rows) {

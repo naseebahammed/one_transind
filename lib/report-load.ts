@@ -5,7 +5,7 @@ import { getCompany, listCompanies } from "@/lib/companies";
 import { parseGrid, sectionName } from "@/lib/company-data";
 import { importBalances, importCogs, importControl, importDaily, importFigures, importGroupDaily, importMasters, importReceipts, importTenancies, type Upload } from "@/lib/company-figures";
 import { gridFromWorkbook, readWorkbook } from "@/lib/company-template";
-import { checkDaily, cogsForCompany, cogsFromWorkbook, dailyFromWorkbook, dukanFromWorkbook, matchAccounts, pnlFromWorkbook, receiptsFromWorkbook, unitsFromWorkbook } from "@/lib/report-parsers";
+import { capDailyAvailable, checkDaily, cogsForCompany, cogsFromWorkbook, dailyFromWorkbook, dukanFromWorkbook, matchAccounts, pnlFromWorkbook, receiptsFromWorkbook, unitsFromWorkbook } from "@/lib/report-parsers";
 import { REPORTS_CACHE_TAG } from "@/lib/reports";
 import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 import { branchBlocksFromWorkbook } from "@/lib/branch-blocks";
@@ -66,7 +66,7 @@ export async function loadReportFile(type: string, company: Company, u: Upload, 
     const unmatched = matched.filter((b) => b.found.length !== 1);
     if (unmatched.length) throw new Error(`${company.name} has no single branch named ${unmatched.map((b) => `"${b.name}"`).join(", ")}. Add the branch or an alias first.`); // checked before saving anything
     // shortcut: one transaction per branch, so a failure part way leaves the earlier branches loaded; upload again to fix.
-    for (const [index, b] of matched.entries()) await importReceipts({ ...u, branchId: b.found[0].id }, b.rows, { rowsRead: parsed.rowsRead, controlTotal: null, issues: index === 0 ? parsed.issues : [] });
+    for (const [index, b] of matched.entries()) await importReceipts({ ...u, section: "receipts", branchId: b.found[0].id }, b.rows, { rowsRead: parsed.rowsRead, controlTotal: null, issues: index === 0 ? parsed.issues : [] });
     const days = [...new Set(matched.flatMap((b) => b.rows.map((r) => r.date)))].sort();
     return { rows: parsed.rowsRead, ok: `Loaded ${days.length} days for ${matched.map((b) => b.name).join(", ")}, ${days[0]} to ${days.at(-1)}.${parsed.issues.length ? ` ${parsed.issues.length} to check, first: ${parsed.issues[0].reason}` : ""}` };
   }
@@ -127,10 +127,11 @@ export async function loadReportFile(type: string, company: Company, u: Upload, 
   if (type === "daily") {
     const rows = dailyFromWorkbook(wb);
     if (!rows.length) throw new Error("No dated rows found - is this the monthly sales report layout?");
+    const capped = capDailyAvailable(rows, company.total_rooms);
     const bad = checkDaily(rows, company.total_rooms);
     if (bad) throw new Error(bad);
     await importDaily(u, rows);
-    return { rows: rows.length, ok: `Loaded ${rows.length} daily rows.` };
+    return { rows: rows.length, ok: `Loaded ${rows.length} daily rows.${capped ? ` Capped Rms/Avl. to ${company.total_rooms} on ${capped} day${capped > 1 ? "s" : ""}.` : ""}` };
   }
   if (type === "units") {
     const rows = unitsFromWorkbook(wb);

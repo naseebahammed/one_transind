@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { cellDate, checkDaily, cogsForCompany, cogsFromWorkbook, dailyFromWorkbook, dukanFromWorkbook, matchAccounts, num, pnlFromWorkbook, receiptsFromWorkbook, unitsFromWorkbook } from "./report-parsers.ts";
+import { capDailyAvailable, cellDate, checkDaily, cogsForCompany, cogsFromWorkbook, dailyFromWorkbook, dukanFromWorkbook, matchAccounts, num, pnlFromWorkbook, receiptsFromWorkbook, unitsFromWorkbook } from "./report-parsers.ts";
 import { readWorkbook } from "./company-template.ts";
 
 test("num reads numbers, formulas and CSV text, keeps blank as null, and refuses text", () => {
@@ -63,6 +63,19 @@ test("checkDaily catches more rooms occupied than available, and more available 
   assert.match(checkDaily([{ ...day, rooms_occupied: 90, rooms_available: 30225 }], 119)!, /30225 rooms available/);
   assert.equal(checkDaily([{ ...day, rooms_occupied: 90, rooms_available: 0 }], 0), null);
   assert.equal(checkDaily([{ ...day, rooms_occupied: 87, rooms_available: 87 }], 87), null);
+});
+
+test("capDailyAvailable clamps small drag-fill overruns to totalRooms but leaves gross column errors for checkDaily", () => {
+  const day = { date: "2026-03-01", long_guests: 0, long_rate: 0, long_total: 0, short_guests: 0, short_rate: 0, short_total: 0, room_revenue: 0, other_revenue: 0 };
+  const rows = [
+    { ...day, rooms_occupied: 116, rooms_available: 125 },
+    { ...day, rooms_occupied: 120, rooms_available: 119 },
+    { ...day, rooms_occupied: 90, rooms_available: 30225 },
+  ];
+  assert.equal(capDailyAvailable(rows, 119), 2);
+  assert.equal(rows[0].rooms_available, 119);
+  assert.equal(rows[1].rooms_occupied, 119);
+  assert.equal(rows[2].rooms_available, 30225);
 });
 
 const PNL = [["Main account", null, null, "Account", "Jan-2026", "Feb-2026", "Mar-2026"], [null], ["REVENUE", null, null, "Room Rent", 100, 0, null], ["STAFF COST", null, null, "Staff Salary", null, 0, null], ["STAFF COST Total", null, null, "x", 999, 0, null]];
