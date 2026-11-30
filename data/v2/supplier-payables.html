@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supplier Payables Dashboard</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1c2430;--mut:#6b7686;--line:#e3e8ef;--acc:#2f5fd0;--neg:#d64545;--pos:#1f9d55;--warn:#e19a1a}
+*{box-sizing:border-box}body{margin:0;font:13px/1.4 "Segoe UI",system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#14213d;color:#fff;padding:12px 20px}header h1{margin:0;font-size:18px;font-weight:600}header p{margin:2px 0 0;color:#b8c4dc;font-size:12px}
+main{padding:16px 20px;max-width:1500px;margin:auto}
+.note{color:var(--mut);font-size:12px;margin:4px 0 10px}.warnbox{background:#eef3ff;border:1px solid #c9d8ff;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}.kpi small{color:var(--mut);display:block}.kpi b{font-size:22px;font-weight:600}.kpi i{font-style:normal;font-size:11px;color:var(--mut);display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:hidden;margin-bottom:14px}.grid .card{margin-bottom:0}
+.card h3{margin:0 0 8px;font-size:13px;font-weight:600}.ch{position:relative;height:300px}
+.tw{overflow:auto;max-height:560px}table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:#f0f3f8;cursor:pointer;user-select:none}th:first-child,td:first-child,td.l,th.l{text-align:left}td.l{max-width:320px;overflow:hidden;text-overflow:ellipsis}
+tr.click{cursor:pointer}tr.click:hover td{background:#eef3ff}tr.sel td{background:#dfe9ff}
+.neg{color:var(--neg)}.pos{color:var(--pos)}.warn{color:var(--warn);font-weight:600}
+.ctl{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin-bottom:12px}.ctl label{display:flex;flex-direction:column;font-size:11px;color:var(--mut);gap:2px}
+select,input{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff}.srch{width:240px}
+.tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600}.t-red{background:#fde8e8;color:var(--neg)}.t-amb{background:#fff1d6;color:#a86a00}.t-grn{background:#e0f5e9;color:var(--pos)}.t-gry{background:#eceff3;color:#556}
+ul{margin:0;padding-left:18px}li{margin:3px 0}
+</style></head><body>
+<header><h1>Supplier Payables Dashboard</h1><p id="sub"></p></header>
+<main id="main"><div style="padding:30px;color:#6b7686">Loading data…</div></main>
+<script src="vendor/chart.min.js"></script>
+<script>
+(async()=>{try{
+const [D0]=await Promise.all(['data/supplier-payables.json'].map(u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' → HTTP '+r.status);return r.json()})));
+let D=D0,BK=D0.buckets,R;
+
+const $=id=>document.getElementById(id);
+const fm=x=>Number.isFinite(x)?Math.round(x).toLocaleString('en-US'):'–',fk=x=>{const a=Math.abs(x);return a>=1e6?(x/1e6).toFixed(2)+'M':a>=1e3?(x/1e3).toFixed(0)+'K':Math.round(x)+''},pc=x=>Number.isFinite(x)?(x*100).toFixed(1)+'%':'–';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),dmy=s=>s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4);
+const BC=['#1f9d55','#8bc34a','#e1c11a','#e19a1a','#d6743a','#d64545','#7a1f1f'];
+// payable positive: file stores credit (we owe) as negative -> flip sign
+R=D.rows.map(r=>({ac:r[0],name:r[1],trade:r[2],b:r.slice(3,10).map(x=>-x),tot:-r[10],cost:r[11],sales:r[12],oi:r[13],_s:r[0]+' '+r[1]}));
+R.forEach(o=>{o.st=o.tot>1?'Payable':o.tot<-1?'Advance / debit':'Nil';let k=-1;o.b.forEach((v,i)=>{if(v>1)k=i});o.old=k;o.dpo=o.trade&&o.cost>0?o.tot/o.cost*365:NaN});
+const CH={};function mk(id,type,data,opt={}){if(CH[id])CH[id].destroy();CH[id]=new Chart($(id),{type,data,options:Object.assign({responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:(data.datasets||[]).length>1,labels:{boxWidth:10,font:{size:11}}},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+fm(c.raw)}}},scales:type=='doughnut'?{}:{y:{ticks:{callback:v=>fk(v)},grid:{color:'#eef1f6'}},x:{grid:{display:false}}}},opt)})}
+const kpis=a=>'<div class="kpis">'+a.map(k=>`<div class="kpi"><small>${k[0]}</small><b class="${k[3]||''}">${k[1]}</b><i>${k[2]||''}</i></div>`).join('')+'</div>';
+const SORT={};function tbl(id,cols,data,o={}){const box=$(id),st=SORT[id]||(SORT[id]={k:o.sort||0,d:-1,q:''}),col=cols[st.k]||cols[0],rows=data.slice();
+ rows.sort((a,b)=>{const x=col.v(a),y=col.v(b);return((typeof x=='string'||typeof y=='string')?String(x).localeCompare(String(y)):((Number.isFinite(x)?x:-1e18)-(Number.isFinite(y)?y:-1e18)))*st.d});
+ const q=st.q.toLowerCase(),f=q?rows.filter(r=>(r._s||'').toLowerCase().includes(q)):rows,lim=o.limit||300;
+ box.innerHTML=(o.search===false?'':`<input class="srch" placeholder="Search…" value="${esc(st.q)}">`)+`<div class="tw"><table><thead><tr>${cols.map((c,i)=>`<th data-i="${i}" class="${c.l?'l':''}">${c.h}${st.k==i?(st.d<0?' ▼':' ▲'):''}</th>`).join('')}</tr></thead><tbody>`+
+ f.slice(0,lim).map((r,ri)=>`<tr class="${o.click?'click':''} ${o.sel&&o.sel(r)?'sel':''}" data-ri="${ri}">${cols.map(c=>`<td class="${c.l?'l':''}">${c.f?c.f(r):esc(c.v(r))}</td>`).join('')}</tr>`).join('')+`</tbody></table></div><div class="note">${f.length>lim?`Showing top ${lim} of ${f.length}. `:`${f.length} rows. `}</div>`;
+ box.querySelectorAll('th').forEach(th=>th.onclick=()=>{const i=+th.dataset.i;if(st.k==i)st.d*=-1;else{st.k=i;st.d=-1}tbl(id,cols,data,o)});
+ const s=box.querySelector('.srch');if(s)s.oninput=()=>{st.q=s.value;const p=s.selectionStart;tbl(id,cols,data,o);const n=box.querySelector('.srch');n.focus();n.setSelectionRange(p,p)};
+ if(o.click)box.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>o.click(f[+tr.dataset.ri]))}
+const nCol=(h,fn,f2)=>({h,v:fn,f:r=>f2?f2(fn(r),r):fm(fn(r))});
+const amt=x=>x<-1?`<span class="neg">${fm(x)}</span>`:Math.abs(x)<1?'':fm(x);
+let G={type:'',status:'Payable',pick:null};
+function render(){
+ const pay=R.filter(o=>o.tot>1),adv=R.filter(o=>o.tot<-1),S=a=>a.reduce((s,o)=>s+o.tot,0),net=S(R),trade=R.filter(o=>o.trade),oth=R.filter(o=>!o.trade);
+ const bt=BK.map((_,i)=>R.reduce((s,o)=>s+o.b[i],0)),bCr=BK.map((_,i)=>R.reduce((s,o)=>s+Math.max(o.b[i],0),0)),bDr=BK.map((_,i)=>R.reduce((s,o)=>s+Math.min(o.b[i],0),0));
+ const cr=bCr.reduce((a,b)=>a+b,0),over180=bCr[4]+bCr[5]+bCr[6],over1y=bCr[6],tc=trade.reduce((s,o)=>s+o.cost,0),tp=S(trade),dpo=tc?tp/tc*365:NaN;
+ const f=R.filter(o=>(!G.type||(G.type=='T'?o.trade:!o.trade))&&(!G.status||(G.status=='Payable'?o.tot>1:G.status=='Advance'?o.tot<-1:Math.abs(o.tot)<=1)));
+ $('main').innerHTML=`<div class="warnbox">📒 <b>Supplier ageing</b> from <i>${esc(D.file)}</i> (saved ${dmy(D.date)}); ${fm(R.length)} supplier accounts with a balance or purchases. The file stores amounts as ledger balances: <b>credit (we owe the supplier) is negative</b>. Here it is flipped, so <b>payable = positive</b>, and a negative figure (red) is a <b>debit / advance</b> balance owed back by the supplier. Buckets are days past due. <b>Trade suppliers</b> = accounts used as supplier on ERP sales items; the rest (customs, freight, rent, services…) are non-trade. Purchases proxy = ERP cost of goods sold, ${D.costWindow}. <b>Intercompany accounts excluded</b> (${D.excluded.map(e=>esc(e[1])+' '+fm(-e[2])).join('; ')}) — total ${fm(-D.excluded.reduce((s,e)=>s+e[2],0))} payable removed.</div>`+
+ kpis([['Net payable (all accounts)',fk(net),fm(net),'neg'],['Trade suppliers',fk(tp),trade.length+' accounts · DPO ≈ '+(Number.isFinite(dpo)?Math.round(dpo)+' days':'–')],['Non-trade payables',fk(S(oth)),oth.length+' accounts'],['Accounts we owe (credit)',fk(S(pay)),pay.length+' accounts'],['Debit / advance balances',fk(S(adv)),adv.length+' accounts'],['Credits older than 180 days',fk(over180),pc(cr?over180/cr:NaN)+' of all credit entries','neg'],['Credits older than 1 year',fk(over1y),pc(cr?over1y/cr:NaN)+' of all credit entries','neg']])+
+ `<div class="card"><h3>💡 Insights</h3><ul id="ins"></ul></div>
+ <div class="grid"><div class="card"><h3>Top 15 accounts by net payable</h3><div class="ch"><canvas id="c2"></canvas></div></div><div class="card"><h3>Trade vs non-trade (net payable)</h3><div class="ch"><canvas id="c3"></canvas></div></div></div>
+ <div class="grid"><div class="card"><h3>Top 12 trade suppliers — payable vs 12-month purchases (cost)</h3><div class="ch"><canvas id="c4"></canvas></div></div></div>
+ <div class="card"><h3>Suppliers</h3><div class="ctl"><label>Type<select id="g_t"><option value="">All</option><option value="T" ${G.type=='T'?'selected':''}>Trade suppliers</option><option value="O" ${G.type=='O'?'selected':''}>Non-trade</option></select></label><label>Balance<select id="g_s"><option value="">All</option><option value="Payable" ${G.status=='Payable'?'selected':''}>Payable (we owe)</option><option value="Advance" ${G.status=='Advance'?'selected':''}>Debit / advance</option><option value="Nil" ${G.status=='Nil'?'selected':''}>Nil</option></select></label></div><div id="t_s"></div></div>
+ <div class="card"><h3 id="d_t">Select a supplier</h3><div class="ch" style="height:240px"><canvas id="c5"></canvas></div></div>`;
+ $('sub').textContent='Ageing file saved '+dmy(D.date)+' · '+R.length+' accounts';
+ $('g_t').onchange=()=>{G.type=$('g_t').value;render()};$('g_s').onchange=()=>{G.status=$('g_s').value;render()};
+ const ins=[],tp5=trade.slice().sort((a,b)=>b.tot-a.tot).slice(0,5);
+ ins.push(`Trade suppliers hold <b>${fk(tp)}</b> of the net payable (${pc(net?tp/net:NaN)}); the five largest — ${tp5.map(o=>`${esc(o.name.split(' ').slice(0,3).join(' '))} ${fk(o.tot)}`).join(', ')}.`);
+ const big=oth.slice().sort((a,b)=>b.tot-a.tot).slice(0,4);ins.push(`Non-trade payables are ${fk(S(oth))}; largest: ${big.map(o=>`${esc(o.name)} ${fk(o.tot)}`).join(', ')}.`);
+ ins.push(`Credit entries (what we owe) of <b>${fk(bCr[6])}</b> sit in “Above 1 yr” and ${fk(bCr[5])} in 181-360 days, partly offset by debit entries (net ${fk(bt[6])} and ${fk(bt[5])}). Old credits may be unallocated invoices or payments — worth reconciling before they are treated as overdue.`);
+ const mixed=R.filter(o=>o.b.some(v=>v>1000)&&o.b.some(v=>v<-1000)).length;ins.push(`<b>${mixed}</b> accounts have both credit and debit entries across buckets (unallocated payments / credit notes) — reconcile before treating the old buckets as overdue.`);
+ const ad=adv.slice().sort((a,b)=>a.tot-b.tot).slice(0,3);if(ad.length)ins.push(`Largest debit / advance balances: ${ad.map(o=>`${esc(o.name)} ${fk(-o.tot)}`).join(', ')}.`);
+ const hi=trade.filter(o=>Number.isFinite(o.dpo)&&o.tot>50000).sort((a,b)=>b.dpo-a.dpo).slice(0,3);if(hi.length)ins.push(`Longest payable days vs purchases (trade, payable > 50K): ${hi.map(o=>`${esc(o.name.split(' ').slice(0,3).join(' '))} ${Math.round(o.dpo)} d`).join(', ')}.`);
+ const oi=R.filter(o=>o.oi).reduce((s,o)=>s+o.oi,0);ins.push(`Other income received from suppliers in 2026 (credit notes + FOC): <b>${fk(oi)}</b> across ${R.filter(o=>o.oi).length} suppliers — shown per supplier below so it can be netted against payables.`);
+ $('ins').innerHTML=ins.map(x=>'<li>'+x+'</li>').join('');
+ const t15=R.filter(o=>o.tot>1).sort((a,b)=>b.tot-a.tot).slice(0,15);
+ mk('c2','bar',{labels:t15.map(o=>o.name.split(' ').slice(0,3).join(' ')),datasets:BK.map((b,i)=>({label:b,backgroundColor:BC[i],data:t15.map(o=>o.b[i])}))},{scales:{x:{stacked:true,ticks:{callback:v=>fk(v)}},y:{stacked:true,grid:{display:false},ticks:{font:{size:10}}}},indexAxis:'y'});
+ mk('c3','doughnut',{labels:['Trade suppliers','Non-trade'],datasets:[{data:[Math.max(tp,0),Math.max(S(oth),0)],backgroundColor:['#2f5fd0','#e19a1a']}]},{plugins:{legend:{display:true,position:'right'},tooltip:{callbacks:{label:c=>c.label+': '+fm(c.raw)}}}});
+ const t12=trade.filter(o=>o.tot>0).sort((a,b)=>b.tot-a.tot).slice(0,12);
+ mk('c4','bar',{labels:t12.map(o=>o.name.split(' ').slice(0,3).join(' ')),datasets:[{label:'Payable',backgroundColor:'#d64545',data:t12.map(o=>o.tot)},{label:'12-month purchases (cost)',backgroundColor:'#b0b8c4',data:t12.map(o=>o.cost)}]},{scales:{y:{ticks:{callback:v=>fk(v)}},x:{ticks:{maxRotation:55,font:{size:10}}}}});
+ const cols=[{h:'Account',l:1,v:o=>o.ac,f:o=>o.ac},{h:'Supplier',l:1,v:o=>o.name,f:o=>esc(o.name)},{h:'Type',l:1,v:o=>o.trade,f:o=>o.trade?'<span class="tag t-grn">Trade</span>':'<span class="tag t-gry">Non-trade</span>'},...BK.map((b,i)=>nCol(b,o=>o.b[i],amt)),nCol('Net payable',o=>o.tot,x=>x<-1?`<span class="neg">${fm(x)}</span>`:`<b>${fm(x)}</b>`),
+  {h:'Oldest credit',l:1,v:o=>o.old,f:o=>o.old<0?'':`<span class="${o.old>=5?'neg':o.old>=3?'warn':''}">${BK[o.old]}</span>`},nCol('12-m purchases',o=>o.cost,x=>x?fm(x):''),nCol('Payable days',o=>o.dpo,x=>Number.isFinite(x)?Math.round(x):''),nCol('Other inc. 2026',o=>o.oi,x=>x?fm(x):''),{h:'Balance',l:1,v:o=>o.st,f:o=>o.st=='Payable'?'<span class="tag t-red">Payable</span>':o.st=='Nil'?'<span class="tag t-gry">Nil</span>':'<span class="tag t-grn">Advance</span>'}];
+ const sel=o=>G.pick===o.ac,click=o=>{G.pick=o.ac;tbl('t_s',cols,f,{sort:10,click,sel,limit:400});det()};
+ const det=()=>{const o=R.find(x=>x.ac==G.pick);if(!o)return;$('d_t').textContent=o.ac+' — '+o.name+' · net payable '+fm(o.tot);mk('c5','bar',{labels:BK,datasets:[{label:'Payable by age bucket',data:o.b,backgroundColor:o.b.map(v=>v>=0?'#d64545':'#1f9d55')}]},{plugins:{legend:{display:false}}})};
+ SORT.t_s={k:10,d:-1,q:''};tbl('t_s',cols,f,{sort:10,click,sel,limit:400});det()}
+render();
+
+}catch(e){document.getElementById('main').innerHTML='<div style="margin:20px;padding:14px;background:#fff7e6;border:1px solid #f1d49b;border-radius:8px">Could not load dashboard data: '+e.message+'<br>Serve this folder over http(s) (Next.js <code>public/</code> or <code>npx serve</code>) — browsers block fetch() on file://.</div>'}})();</script></body></html>

@@ -17,6 +17,7 @@ const ROLLUPS = [
   "app.sales_doc_types",
   "app.sales_stats_monthly",
   "app.sales_item_daily",
+  "app.sales_trading_lines",
 ];
 const failed = [];
 for (const view of ROLLUPS) {

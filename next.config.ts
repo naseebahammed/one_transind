@@ -14,7 +14,12 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: { serverActions: { bodySizeLimit: "8mb" } }, // company file uploads are capped at 7 MB
   async headers() {
-    return [{ source: "/(.*)", headers: SECURITY_HEADERS }];
+    // /v2 embeds its own supplier page in an iframe, so it allows same-origin framing; everything else stays DENY.
+    const sameOriginFraming = SECURITY_HEADERS.map((h) => (h.key === "X-Frame-Options" ? { ...h, value: "SAMEORIGIN" } : h));
+    return [
+      { source: "/((?!v2/).*)", headers: SECURITY_HEADERS },
+      { source: "/v2/:path*", headers: sameOriginFraming },
+    ];
   },
 };
 
