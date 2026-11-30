@@ -309,12 +309,11 @@ export type FmcgItemRow = { code: string; name: string; brand: string; packing: 
 export type FmcgAssignmentRow = { period: string; salesmanCode: string; salesmanName: string; brand: string; supervisor: string | null; channel: string | null; department: string | null; target: number };
 export type FmcgManagerTargetRow = { period: string; manager: string; target: number };
 export type FmcgStockSnapshotRow = { asOf: string; itemCode: string; itemName: string; brand: string; location: string; qtyCurrent: number; qtyAllocated: number; qtyBalance: number; value: number };
-export type FmcgDeliveryVarianceRow = { doDate: string; doNo: string; itemCode: string; item: string | null; location: string; customer: string | null; qtyRv: number; qtyDo: number; valueRv: number; valueDo: number };
 export type FmcgConsignmentRow = { receivedDate: string; lineNo: number; consignmentNo: string; supplier: string | null; itemCode: string; item: string | null; billedQty: number; receivedQty: number };
 export type FmcgStockExpiryRow = { asOf: string; report: string; lineNo: number; itemCode: string; item: string | null; brand: string | null; location: string | null; totalCost: number; expiryDate: string };
 
 export async function listFmcgManualOverview(period: string) {
-  const [brands, salesmen, customers, items, assignments, managerTargets, stock, variances, consignments, expiry] = await Promise.all([
+  const [brands, salesmen, customers, items, assignments, managerTargets, stock, consignments, expiry] = await Promise.all([
     q<FmcgBrandRow>("SELECT code, name, department, manager, category FROM app.brands ORDER BY code LIMIT 100"),
     q<FmcgSalesmanRow>(
       `SELECT code, name, status, team_lead AS "teamLead", manager, sales_category AS "salesCategory", route
@@ -349,12 +348,6 @@ export async function listFmcgManualOverview(period: string) {
        FROM app.stock_snapshots s JOIN app.items i ON i.code = s.item_code
        ORDER BY s.as_of DESC, s.item_code, s.location LIMIT 60`,
     ),
-    q<FmcgDeliveryVarianceRow>(
-      `SELECT to_char(do_date, 'YYYY-MM-DD') AS "doDate", do_no AS "doNo", item_code AS "itemCode",
-              item, location, customer, qty_rv::float8 AS "qtyRv", qty_do::float8 AS "qtyDo",
-              value_rv::float8 AS "valueRv", value_do::float8 AS "valueDo"
-       FROM app.delivery_variances ORDER BY do_date DESC, do_no LIMIT 60`,
-    ),
     q<FmcgConsignmentRow>(
       `SELECT to_char(received_date, 'YYYY-MM-DD') AS "receivedDate", line_no AS "lineNo",
               consignment_no AS "consignmentNo", supplier, item_code AS "itemCode", item,
@@ -367,7 +360,7 @@ export async function listFmcgManualOverview(period: string) {
        FROM app.stock_expiry ORDER BY as_of DESC, report, line_no LIMIT 60`,
     ),
   ]);
-  return { brands, salesmen, customers, items, assignments, managerTargets, stock, variances, consignments, expiry };
+  return { brands, salesmen, customers, items, assignments, managerTargets, stock, consignments, expiry };
 }
 
 export async function saveFmcgBrand(b: FmcgBrandRow) {
@@ -530,44 +523,6 @@ export async function saveFmcgStockSnapshot(s: FmcgStockSnapshotRow) {
 
 export async function deleteFmcgStockSnapshot(asOf: string, itemCode: string, location: string) {
   await q("DELETE FROM app.stock_snapshots WHERE as_of = $1::date AND item_code = $2 AND location = $3", [asOf, itemCode, location]);
-}
-
-export async function saveFmcgDeliveryVariance(v: {
-  doDate: string; doNo: string; itemCode: string; location: string; customerCode: string | null; customer: string | null;
-  salesman: string | null; storeInCharge: string | null; driver: string | null; item: string | null; brand: string | null;
-  manager: string | null; supervisor: string | null; qtyRv: number; qtyDo: number; valueRv: number; valueDo: number;
-}) {
-  await q(
-    `INSERT INTO app.delivery_variances(
-       do_date, do_no, item_code, location, customer_code, customer, salesman, store_in_charge, driver,
-       item, brand, manager, supervisor, qty_rv, qty_do, value_rv, value_do, import_id
-     )
-     VALUES ($1::date, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NULL)
-     ON CONFLICT (do_no, item_code, location) DO UPDATE SET
-       do_date = EXCLUDED.do_date,
-       customer_code = EXCLUDED.customer_code,
-       customer = EXCLUDED.customer,
-       salesman = EXCLUDED.salesman,
-       store_in_charge = EXCLUDED.store_in_charge,
-       driver = EXCLUDED.driver,
-       item = EXCLUDED.item,
-       brand = EXCLUDED.brand,
-       manager = EXCLUDED.manager,
-       supervisor = EXCLUDED.supervisor,
-       qty_rv = EXCLUDED.qty_rv,
-       qty_do = EXCLUDED.qty_do,
-       value_rv = EXCLUDED.value_rv,
-       value_do = EXCLUDED.value_do,
-       import_id = NULL`,
-    [
-      v.doDate, v.doNo, v.itemCode, v.location, v.customerCode, v.customer, v.salesman, v.storeInCharge, v.driver,
-      v.item, v.brand, v.manager, v.supervisor, v.qtyRv, v.qtyDo, roundMoney(v.valueRv), roundMoney(v.valueDo),
-    ],
-  );
-}
-
-export async function deleteFmcgDeliveryVariance(doNo: string, itemCode: string, location: string) {
-  await q("DELETE FROM app.delivery_variances WHERE do_no = $1 AND item_code = $2 AND location = $3", [doNo, itemCode, location]);
 }
 
 export async function saveFmcgConsignment(c: {

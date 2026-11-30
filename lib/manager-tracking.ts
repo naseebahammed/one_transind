@@ -114,10 +114,10 @@ export type PeriodTracking = {
   salesman: { supervisors: SupervisorTracking[] } & Days;
 };
 
-/** Single monthly ERP + assignment query feeding both manager and salesman pace tables. Reads app.sales_salesman_daily (or app.sales_clean fallback), which exists only where ERP data is loaded. */
+/** Single monthly ERP + assignment query feeding both manager and salesman pace tables. Reads app.sales_salesman_daily (or app.sales_inv fallback), which exists only where ERP data is loaded. */
 export async function queryPeriodTracking(periodIso: string): Promise<PeriodTracking> {
   const [{ q }, { hasSalesView }] = await Promise.all([db(), salesData()]);
-  const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_clean";
+  const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_inv";
   const [managerTargets, salesmanTargets, actualRows, through] = await Promise.all([
     q<{ manager: string; target: number }>(`SELECT manager, target::float8 AS target FROM app.manager_targets WHERE period = $1::date`, [periodIso]),
     q<Omit<SalesmanInput, "sales">>(
@@ -125,7 +125,7 @@ export async function queryPeriodTracking(periodIso: string): Promise<PeriodTrac
        FROM app.sales_assignments a LEFT JOIN app.salesmen s ON s.code = a.salesman_code WHERE a.period = $1::date GROUP BY 1, 2, 3, 4, 5`,
       [periodIso],
     ),
-    // Reads the compact app.sales_salesman_daily rollup when present (falls back to app.sales_clean). It has the salesman's name, not code, so one salesman row is picked per name (an active one first).
+    // Reads the compact app.sales_salesman_daily rollup when present (falls back to app.sales_inv). It has the salesman's name, not code, so one salesman row is picked per name (an active one first).
     q<{
       code: string | null;
       manager: string | null;

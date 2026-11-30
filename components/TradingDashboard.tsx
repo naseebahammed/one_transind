@@ -6,7 +6,7 @@ import { tradingFindings, tradingMonths, tradingPnl, tradingSuppliers } from "@/
 // Standalone design: its own colours and styles, not tied to the app theme. Every rule is scoped under .tdash.
 const STYLE = `
 .tdash{--bg:#fff;--card:#fff;--ink:#0b0b0b;--ink2:#52514e;--grid:#e6e5e0;--act:#2a78d6;--bud:#a8a79f;--neg:#e34948;--good:#006300;--bad:#b02a2a;--line:#e1e0da;
- background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,sans-serif;padding:24px 16px;border-radius:12px;position:relative}
+ background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,sans-serif;padding:24px 16px;border-radius:12px;position:relative;min-width:0}
 .tdash *{box-sizing:border-box}.tdash main{max-width:1180px;margin:auto}
 .tdash h1{margin:0;font-size:24px;color:var(--ink)}.tdash h2{font-size:15px;margin:0 0 10px;color:var(--ink)}.tdash .sub{color:var(--ink2);margin:4px 0 16px}
 .tdash .back{color:var(--act);font-size:13px;text-decoration:none;display:inline-block;margin-bottom:10px}

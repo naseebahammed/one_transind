@@ -616,25 +616,6 @@ export function ManualFmcgForms({
         <Field label="Stock value (QAR) *"><Input name="value" type="number" step="0.01" required placeholder="0.00" /></Field>
       </FmcgSubForm>
 
-      <FmcgSubForm kind="deliveryVariance" title="Delivery variance (RV vs DO)" buttonLabel="Save variance row">
-        <Field label="DO date *"><Input name="doDate" type="date" required defaultValue={defaultDate} /></Field>
-        <Field label="DO number *"><Input name="doNo" required placeholder="DO-0001" /></Field>
-        <Field label="Item code *"><Input name="itemCode" required placeholder="SKU code" /></Field>
-        <Field label="Location *"><Input name="location" required placeholder="Location" /></Field>
-        <Field label="Item description"><Input name="item" placeholder="Item name" /></Field>
-        <Field label="Brand"><Input name="brand" placeholder="Brand" /></Field>
-        <Field label="Customer code"><Input name="customerCode" placeholder="Customer code" /></Field>
-        <Field label="Customer name"><Input name="customer" placeholder="Customer name" /></Field>
-        <Field label="Salesman"><Input name="salesman" placeholder="Salesman" /></Field>
-        <Field label="Driver"><Input name="driver" placeholder="Driver" /></Field>
-        <Field label="Store in-charge"><Input name="storeInCharge" placeholder="Store in-charge" /></Field>
-        <Field label="Manager / Supervisor"><Input name="manager" placeholder="Manager" /></Field>
-        <Field label="RV qty *"><Input name="qtyRv" type="number" step="0.01" required placeholder="0" /></Field>
-        <Field label="DO qty *"><Input name="qtyDo" type="number" step="0.01" required placeholder="0" /></Field>
-        <Field label="RV value (QAR) *"><Input name="valueRv" type="number" step="0.01" required placeholder="0.00" /></Field>
-        <Field label="DO value (QAR) *"><Input name="valueDo" type="number" step="0.01" required placeholder="0.00" /></Field>
-      </FmcgSubForm>
-
       <FmcgSubForm kind="consignment" title="Consignment receipt line" buttonLabel="Save consignment">
         <Field label="Received date *"><Input name="receivedDate" type="date" required defaultValue={defaultDate} /></Field>
         <Field label="Line no. *"><Input name="lineNo" type="number" min="1" step="1" required defaultValue="1" /></Field>

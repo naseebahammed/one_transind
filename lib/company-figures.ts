@@ -185,17 +185,12 @@ export const importTenancies = (u: Upload, groups: { companyId: number; rows: Te
     }
   }, u.companyId);
 
-/** All or nothing, as one import. Delivery variances: the whole table is replaced. Consignments and expiry replace only the dates (or report and date) they cover. */
+/** All or nothing, as one import. Consignments and expiry replace only the dates (or report and date) they cover. */
 export const importControl = (u: Upload, r: Control) =>
   numbering(async (c) => {
-    const periods = [...new Set([...r.variances.map((x) => x.doDate), ...r.consignments.map((x) => x.receivedDate), ...(r.expiryDate ? [r.expiryDate] : [])].map((d) => `${d.slice(0, 7)}-01`))];
+    const periods = [...new Set([...r.consignments.map((x) => x.receivedDate), ...(r.expiryDate ? [r.expiryDate] : [])].map((d) => `${d.slice(0, 7)}-01`))];
     const id = await addImport(c, u, r.rowsRead, periods, { rowsRead: r.rowsRead, controlTotal: r.controlTotal, issues: r.issues });
     const pick = <T,>(rows: T[], ...keys: (keyof T)[]) => keys.map((k) => rows.map((x) => x[k]));
-    if (r.variances.length) {
-      await c.query("DELETE FROM app.delivery_variances"); // the variance report is a snapshot: a new file replaces all earlier data, never adds to it
-      await c.query("INSERT INTO app.delivery_variances(do_date,do_no,item_code,location,customer_code,customer,salesman,store_in_charge,driver,item,brand,manager,supervisor,qty_rv,qty_do,value_rv,value_do,import_id) SELECT *, $18::int FROM unnest($1::date[],$2::text[],$3::text[],$4::text[],$5::text[],$6::text[],$7::text[],$8::text[],$9::text[],$10::text[],$11::text[],$12::text[],$13::text[],$14::numeric[],$15::numeric[],$16::numeric[],$17::numeric[])",
-        [...pick(r.variances, "doDate", "doNo", "itemCode", "location", "customerCode", "customer", "salesman", "storeInCharge", "driver", "item", "brand", "manager", "supervisor", "qtyRv", "qtyDo", "valueRv", "valueDo"), id]);
-    }
     if (r.consignments.length) {
       await c.query("DELETE FROM app.consignment_receipts WHERE received_date = ANY($1::date[])", [r.consignments.map((x) => x.receivedDate)]);
       await c.query("INSERT INTO app.consignment_receipts(received_date,line_no,consignment_no,order_no,invoice_no,invoice_date,supplier,location,item_code,item,expiry_date,excise,billed_qty,received_qty,import_id) SELECT *, $15::int FROM unnest($1::date[],$2::int[],$3::text[],$4::text[],$5::text[],$6::date[],$7::text[],$8::text[],$9::text[],$10::text[],$11::date[],$12::text[],$13::numeric[],$14::numeric[])",

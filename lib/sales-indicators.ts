@@ -1,4 +1,4 @@
-// Computes ERP channel split, delivery-variance out-of-stock loss, and assignment-backed target fallbacks for /sales and /finance.
+// Computes the ERP channel split and assignment-backed target fallbacks for /sales and /finance.
 import type { SalesIndicatorKey } from "./manual-entry-input.ts";
 import { roundMoney, sumMoney } from "./money.ts";
 import type { SalesDepartmentTargetRow } from "./sales-targets.ts";
@@ -115,10 +115,9 @@ export async function queryComputedSalesIndicators(
   const { pgMod, periodMod, configMod, cleanMod, dataMod } = await loadDbDeps();
   const safeMonth = Number.isInteger(month) && month >= 0 && month <= 11 ? month : 0;
   const safeDept = cleanMod.cleanText(departmentCode, 40);
-  const safeLabel = cleanMod.cleanText(departmentLabel, 80);
   const rawSalesTable = configMod.salesTable();
   const [hasRollup, period] = await Promise.all([
-    rawSalesTable === "app.sales_clean" ? dataMod.hasSalesView("app.sales_salesman_daily") : Promise.resolve(false),
+    rawSalesTable === "app.sales_inv" ? dataMod.hasSalesView("app.sales_salesman_daily") : Promise.resolve(false),
     periodMod.getPeriod(rawSalesTable),
   ]);
   const table = `${hasRollup ? "app.sales_salesman_daily" : rawSalesTable} s`;
@@ -132,7 +131,7 @@ export async function queryComputedSalesIndicators(
     deptWhere = ` AND COALESCE(s."DEPT_CODE", '-')::text = $3`;
   }
 
-  const [channelRes, varianceRes] = await Promise.all([
+  const [channelRes] = await Promise.all([
     pgMod.pg.query<{
       custCategory: string | null;
       docType: string | null;
@@ -160,21 +159,6 @@ export async function queryComputedSalesIndicators(
        GROUP BY 1, 2, 3, 4`,
       salesParams,
     ),
-    pgMod.pg.query<{ shortValue: number | null; rowCount: number }>(
-      `SELECT
-         SUM(GREATEST(dv.value_rv - dv.value_do, 0))::float8 AS "shortValue",
-         COUNT(*)::int AS "rowCount"
-       FROM app.delivery_variances dv
-       LEFT JOIN app.items i ON i.code = dv.item_code
-       LEFT JOIN app.brands b ON upper(btrim(b.code)) = upper(btrim(COALESCE(dv.brand, i.brand, '')))
-       WHERE dv.do_date >= $1::date
-         AND dv.do_date < LEAST(($1::date + interval '1 month')::date, $1::date + $2::int)
-         AND (
-           $3::text = ''
-           OR upper(btrim(COALESCE(b.department, i.department, ''))) IN (upper($3::text), upper($4::text))
-         )`,
-      [monthStart, days, safeDept, safeLabel || safeDept],
-    ),
   ]);
 
   const out: Partial<Record<SalesIndicatorKey, number>> = {};
@@ -199,11 +183,6 @@ export async function queryComputedSalesIndicators(
       out.horeca = totals.horeca;
       out.wholesale = totals.wholesale;
     }
-  }
-
-  const vRow = varianceRes.rows[0];
-  if (vRow && vRow.rowCount > 0) {
-    out.out_of_stock_loss = roundMoney(vRow.shortValue ?? 0);
   }
 
   return out;

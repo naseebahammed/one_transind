@@ -1,5 +1,5 @@
 // Sales returns (credit notes, document type CR) for a month, by supervisor and by brand, against the invoiced sales of the same group.
-// Reads app.sales_clean, the app's copy of the ERP sales, which exists only where ERP data is loaded. CR lines are negative there; they are shown as positive amounts here.
+// Reads app.sales_inv, the app's copy of the ERP sales, which exists only where ERP data is loaded. CR lines are negative there; they are shown as positive amounts here.
 // The delivery and reservation returns (DR, RR) of the Return Details workbook are not in that copy.
 import { cacheLife, cacheTag } from "next/cache";
 import { hasSalesView } from "@/lib/data";
@@ -21,9 +21,9 @@ export async function getReturns(periodIso: string): Promise<Returns> {
   "use cache";
   cacheTag(SALES_CACHE_TAG);
   cacheLife("days");
-  // Single pass over the compact app.sales_salesman_daily rollup (or app.sales_clean fallback) for the month, grouping by supervisor and by brand via GROUPING SETS.
+  // Single pass over the compact app.sales_salesman_daily rollup (or app.sales_inv fallback) for the month, grouping by supervisor and by brand via GROUPING SETS.
   // The salesman master is keyed by code but the ERP copy has only the name, so one master row is picked per name (an active one first), as the target tracking does.
-  const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_clean";
+  const source = (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : "app.sales_inv";
   const combined = await q<{ kind: "supervisor" | "brand"; name: string; returns: number; sales: number; grossSales: number }>(
     `WITH sm AS (
        SELECT DISTINCT ON (upper(trim(name))) upper(trim(name)) AS name_key, team_lead

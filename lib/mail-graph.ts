@@ -20,7 +20,10 @@ function setting(name: string): string {
   return value;
 }
 
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
 async function graphToken(): Promise<string> {
+  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
   const response = await fetch(`https://login.microsoftonline.com/${setting("MAIL_TENANT_ID")}/oauth2/v2.0/token`, {
     method: "POST",
     body: new URLSearchParams({
@@ -30,8 +33,10 @@ async function graphToken(): Promise<string> {
       grant_type: "client_credentials",
     }),
   });
-  const body = (await response.json()) as { access_token?: string; error?: string };
+  const body = (await response.json()) as { access_token?: string; expires_in?: number; error?: string };
   if (!body.access_token) throw new Error(`Mail sign-in failed: ${body.error ?? response.status}.`);
+  const ttlMs = Math.max(60, (body.expires_in ?? 3600) - 60) * 1000;
+  cachedToken = { value: body.access_token, expiresAt: Date.now() + ttlMs };
   return body.access_token;
 }
 
@@ -44,9 +49,10 @@ async function graphGet(token: string, url: string): Promise<Response> {
 const mailboxUrl = () => `${GRAPH}/users/${encodeURIComponent(setting("MAIL_MAILBOX"))}`;
 
 /** Attachment details (never the file itself) of the newest `limit` inbox mails, newest first. */
-export async function listAttachments(limit = 50): Promise<MailAttachment[]> {
+export async function listAttachments(limit = 50, unreadOnly = false): Promise<MailAttachment[]> {
   const token = await graphToken();
-  const query = `$top=${limit}&$select=subject,from,receivedDateTime,isRead&$expand=attachments($select=name,size)&$orderby=receivedDateTime desc`;
+  const filter = unreadOnly ? "$filter=isRead eq false&" : "";
+  const query = `${filter}$top=${limit}&$select=subject,from,receivedDateTime,isRead&$expand=attachments($select=name,size)&$orderby=receivedDateTime desc`;
   const body = (await (await graphGet(token, `${mailboxUrl()}/mailFolders/inbox/messages?${query}`)).json()) as {
     value: { id: string; subject: string | null; from?: { emailAddress?: { address?: string } }; receivedDateTime: string; isRead: boolean; attachments?: { id: string; name: string; size: number }[] }[];
   };

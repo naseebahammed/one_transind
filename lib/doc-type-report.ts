@@ -1,5 +1,5 @@
 // Sales value and cost per ERP document type (CR, DO, DR, IN-DTS) for a date range.
-// Reads app.sales_doc_types (migrations 048, 049): every status, the doubled pre-2026 lines already halved. Separate from app.sales_clean, so no other page changes.
+// Reads app.sales_doc_types (migrations 048, 049): every status, the doubled pre-2026 lines already halved. Separate from app.sales_inv, so no other page changes.
 import { cacheLife, cacheTag } from "next/cache";
 import { q } from "@/lib/db";
 import { DOC_TYPES, fillDocTypes, type DateRange, type DocTypeRow } from "@/lib/doc-type-report-helpers";

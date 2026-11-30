@@ -9,7 +9,7 @@ async function maxDate(tableIdentifier: string) {
   cacheTag(SALES_CACHE_TAG);
   cacheLife("days");
   let safeTable = validateSqlTableIdentifier(tableIdentifier);
-  if (safeTable === "app.sales_clean") {
+  if (safeTable === "app.sales_inv") {
     const { rows: [view] } = await pg.query<{ reg: string | null }>(`SELECT to_regclass('app.sales_daily')::text AS reg`);
     if (view?.reg) safeTable = "app.sales_daily";
   }

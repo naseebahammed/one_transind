@@ -19,7 +19,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
   const lines: MailImportLine[] = [];
   const outcomes: { messageId: string; loaded: boolean }[] = []; // one per attachment and rule, to decide which mails are fully loaded
   // Oldest first: a loader replaces what is on file for its month or day, so the newest mail must be loaded last.
-  const attachments = (await listAttachments()).sort((a, b) => a.received.localeCompare(b.received));
+  const attachments = (await listAttachments(apply ? 100 : 50, apply)).sort((a, b) => a.received.localeCompare(b.received));
   for (const attachment of attachments) {
     // An old-format .xls is tried only when a rule names it; it is converted to .xlsx once downloaded.
     // A PDF is tried the same way, only when a rule names it.

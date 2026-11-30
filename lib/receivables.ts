@@ -83,9 +83,9 @@ export async function getOutstandingByCustomer(limit = 50, group?: string) {
     );
     return rows;
   }
-  const customerSource = salesTable() === "app.sales_clean" && (await hasCustomerDailyView()) ? "app.sales_customer_daily" : salesTable();
+  const customerSource = salesTable() === "app.sales_inv" && (await hasCustomerDailyView()) ? "app.sales_customer_daily" : salesTable();
   const { rows } = await pg.query<CustomerOutstanding>(
-    // Reads the compact app.sales_customer_daily rollup (indexed on GROUP_NAME) when available instead of scanning ~8M sales_clean rows.
+    // Reads the compact app.sales_customer_daily rollup (indexed on GROUP_NAME) when available instead of scanning ~8M sales_inv rows.
     `WITH group_customers AS (SELECT DISTINCT "CUST_NO" FROM ${customerSource} WHERE "GROUP_NAME" = $2)
      SELECT COALESCE("ACTUAL_CUST_NAME", "COAD_PTY_FULL_NAME") AS name,
             SUM("BALANCE_AMOUNT")::float8 AS balance,

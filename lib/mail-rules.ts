@@ -22,7 +22,6 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Tenancy and occupancy", type: "tenancy", sender: /^ansil@/i, file: /^[a-z]+\s+\d{4}\.xlsx$/i, company: { sector: SECTOR.realEstate, name: /balasem gardens 1$/i } }, // only labels the upload; the loader matches each sheet to its own company
   { name: "Consignment", type: "balances", file: /consignment/i, company: trading },
   { name: "Stock report", type: "balances", file: /stock report/i, company: trading },
-  { name: "Delivery variance", type: "balances", sender: /^shafi@/i, file: /variance report/i, company: trading },
   { name: "Item reference data", type: "masters", file: /stock report/i, company: trading },
   { name: "Market audit", type: "masters", file: /market audit/i, company: trading },
   { name: "Brand wise sales", type: "brand_wise", file: /brand wise/i, company: trading },
@@ -38,7 +37,7 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Deposit: Burger Stop Musherib", type: "receipts", file: /burger\s*stop\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^musherib$/i },
   { name: "Top Perfume monthly sales", type: "branch_blocks", sender: /^(naseeb|mohammed)@transindgroup\.com$/i, file: /top\s*perfume.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /top\s*perfume/i } },
   // The file name and branch are guesses from the dsr test file: a wrong one fails safe (skipped, or "0 branches match"), it never loads into another branch.
-  { name: "Dukan Food monthly sales", type: "dukan", sender: /^naseeb@transindgroup\.com$/i, file: /duk?h?an.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /duk?h?an/i }, branch: /umm\s*salal/i },
+  { name: "Dukan Food monthly sales", type: "dukan", sender: /^naseeb@transindgroup\.com$/i, file: /duk?h?an.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /duk?h?an/i }, branch: /ummu?\s*salal/i },
   // Arrives as an old-format .xls (converted on load). The "-SUMMARY" copy has old dates and is not matched.
   { name: "Dukan Food deposit", type: "dukan", file: /^dukan-total.*\.xls$/i, company: { sector: SECTOR.retail, name: /^dukhan foods$/i }, branch: /^ummusalal$/i },
   // One PDF per day from the salon's POS: it saves that day only.

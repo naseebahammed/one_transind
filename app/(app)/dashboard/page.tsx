@@ -16,7 +16,6 @@ import {
 import { getLogisticsOverview } from "@/lib/manual-report-records";
 import { getCombinedReceivables, type CombinedReceivables } from "@/lib/receivables-rollup";
 import { listEffectiveDepartmentTargets } from "@/lib/sales-indicators";
-import { getWarehouseSummary } from "@/lib/warehouse-summary";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getDrill, getOverview, type DrillRow } from "@/lib/data";
@@ -158,24 +157,21 @@ async function FileSalesPanels({
 async function FollowUpPanel({
   arPromise,
   logisticsPromise,
-  warehousePromise,
   language,
   canFinance,
   canLogistics,
 }: {
   arPromise: Promise<CombinedReceivables | null>;
   logisticsPromise: ReturnType<typeof getLogisticsOverview>;
-  warehousePromise: ReturnType<typeof getWarehouseSummary>;
   language: Language;
   canFinance: boolean;
   canLogistics: boolean;
 }) {
-  const [ar, logistics, warehouseSummary] = await Promise.all([arPromise, logisticsPromise, warehousePromise]);
+  const [ar, logistics] = await Promise.all([arPromise, logisticsPromise]);
   const translate = translator(language);
   const notConnectedLabel = translate("Not connected");
   const lateShipments = logistics.shipments.filter((s) => ["late", "delayed"].includes(s.status.toLowerCase())).length;
   const hasShipmentFeed = logistics.shipments.length > 0;
-  const hasVarianceFeed = warehouseSummary.shortDeliveryOrders > 0;
 
   return (
     <Panel span={12} title={translate("Needs follow-up")}>
@@ -195,9 +191,9 @@ async function FollowUpPanel({
         </tr>
         <tr>
           <td><span className="chip warn">{translate("Late")}</span></td>
-          <td>{translate("Shipment tracking")}{!hasShipmentFeed && hasVarianceFeed ? ` · ${translate("Short-delivered orders (30d)")}` : ""}</td>
-          <td className={`n${hasShipmentFeed || hasVarianceFeed ? " num" : ""}`}>
-            {hasShipmentFeed ? fmt(lateShipments) : hasVarianceFeed ? fmt(warehouseSummary.shortDeliveryOrders) : <NotConnected label={notConnectedLabel} />}
+          <td>{translate("Shipment tracking")}</td>
+          <td className={`n${hasShipmentFeed ? " num" : ""}`}>
+            {hasShipmentFeed ? fmt(lateShipments) : <NotConnected label={notConnectedLabel} />}
           </td>
           <td className="n">
             {canLogistics && (
@@ -221,7 +217,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const reportsPromise = loadReports();
   const staffPromise = listEmployees();
   const logisticsPromise = getLogisticsOverview();
-  const warehousePromise = getWarehouseSummary();
   const arPromise = overview.then((ov) =>
     getCombinedReceivables({
       ytdErpSales: sum(ov.months.map((m) => m.value)),
@@ -380,7 +375,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
           <FollowUpPanel
             arPromise={arPromise}
             logisticsPromise={logisticsPromise}
-            warehousePromise={warehousePromise}
             language={language}
             canFinance={canFinance}
             canLogistics={canLogistics}

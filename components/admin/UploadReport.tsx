@@ -17,7 +17,7 @@ const TYPES = {
   dukan: { label: "Dukan Food monthly sales", accept: ".xlsx", hint: "DUKAN-TOTAL for the month, re-saved from .xls as .xlsx. Pick the branch first. The month in the file replaces the same month on file." },
   tenancy: { label: "Tenancy and occupancy", accept: ".xlsx", hint: "The monthly occupancy workbook, one sheet per building (unit, tenant, contract start and end, rent). A tenant written EMPTY is a vacant unit. Each building in the file gets its whole unit list replaced." },
   masters: { label: "FMCG reference data", accept: ".xlsx", hint: "The Market Audit (salesmen, customers), Stock Report (items, brands) or Daily Sales Report (monthly targets) workbook. Existing records are updated, never removed. A month's targets replace that month." },
-  balances: { label: "FMCG stock and control reports", accept: ".xlsx", hint: "The daily Stock Report (keep the date in the file name, like 08-11-2026), Variance, Consignment or Ageing workbook. Each day is kept; uploading the same day again replaces it." },
+  balances: { label: "FMCG stock and control reports", accept: ".xlsx", hint: "The daily Stock Report (keep the date in the file name, like 08-11-2026), Consignment or Ageing workbook. Each day is kept; uploading the same day again replaces it." },
   group_daily: { label: "Group daily sales", accept: ".xlsx", hint: "The Transind Group Daily Sales Report: the target and sales of every team and shop per day. Days in the file replace the same days; days after the last day with sales are ignored." },
   sales: { label: "Monthly sales", accept: ".xlsx,.csv", hint: "The downloaded template, as Excel or CSV, one sales figure per month. Months you fill in replace the same months on file." },
 } as const;

@@ -19,9 +19,9 @@ const readers = [
     const { asOf, rows, errors } = parseBankPosition(picked.sheet.grid);
     return errors.length || !asOf ? null : `${rows.length} rows as of ${asOf}`;
   }],
-  ["consignment / variance / expiry", (wb) => {
+  ["consignment / expiry", (wb) => {
     const control = controlFromWorkbook(wb);
-    return control.rowsRead ? `${control.consignments.length} consignment, ${control.variances.length} variance, ${control.expiry.length} expiry` : null;
+    return control.rowsRead ? `${control.consignments.length} consignment, ${control.expiry.length} expiry` : null;
   }],
   ["stock", (wb, name) => {
     const stock = balancesFromWorkbook(wb, name);

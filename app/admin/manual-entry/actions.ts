@@ -16,7 +16,6 @@ import {
   parseManualCustoms,
   parseManualDailyStay,
   parseManualDailyTakings,
-  parseManualDeliveryVariance,
   parseManualEmployee,
   parseManualFleetVehicle,
   parseManualFmcgCustomer,
@@ -49,7 +48,6 @@ import {
   deleteFmcgBrand,
   deleteFmcgConsignment,
   deleteFmcgCustomer,
-  deleteFmcgDeliveryVariance,
   deleteFmcgItem,
   deleteFmcgManagerTarget,
   deleteFmcgSalesAssignment,
@@ -70,7 +68,6 @@ import {
   saveFmcgBrand,
   saveFmcgConsignment,
   saveFmcgCustomer,
-  saveFmcgDeliveryVariance,
   saveFmcgItem,
   saveFmcgManagerTarget,
   saveFmcgSalesAssignment,
@@ -395,14 +392,6 @@ export async function saveManualFmcgAction(_: ManualActionState, f: FormData): P
     refreshRoutes("/products", "/logistics");
     return { ok: `Saved stock snapshot for ${parsed.data.itemCode} at ${parsed.data.location}.` };
   }
-  if (kind === "deliveryVariance") {
-    const parsed = parseManualDeliveryVariance(f);
-    if ("error" in parsed) return parsed;
-    await saveFmcgDeliveryVariance(parsed.data);
-    await addLog(`FMCG delivery variance DO ${parsed.data.doNo} (${parsed.data.itemCode}) saved`);
-    refreshRoutes("/logistics");
-    return { ok: `Saved delivery variance for DO ${parsed.data.doNo}.` };
-  }
   if (kind === "consignment") {
     const parsed = parseManualConsignment(f);
     if ("error" in parsed) return parsed;
@@ -690,16 +679,6 @@ export async function deleteManualRecordAction(f: FormData) {
     await deleteFmcgStockSnapshot(asOf, itemCode, location);
     await addLog(`Deleted stock snapshot ${itemCode} @ ${location} (${asOf})`);
     refreshRoutes("/products", "/logistics");
-    return;
-  }
-  if (kind === "fmcgVariance") {
-    const doNo = cleanText(f.get("doNo"), 60);
-    const itemCode = cleanText(f.get("itemCode"), 40);
-    const location = cleanText(f.get("location"), 80);
-    if (!doNo || !itemCode || !location) return;
-    await deleteFmcgDeliveryVariance(doNo, itemCode, location);
-    await addLog(`Deleted delivery variance DO ${doNo} (${itemCode})`);
-    refreshRoutes("/logistics");
     return;
   }
   if (kind === "fmcgConsignment") {

@@ -1076,20 +1076,10 @@ async function SalesFmcgTab({
             </div>
 
             <div>
-              <div className="mb-1.5 text-xs font-semibold text-muted-foreground">Recent delivery variances, consignments &amp; expiry</div>
+              <div className="mb-1.5 text-xs font-semibold text-muted-foreground">Recent consignments &amp; expiry</div>
               <Table>
                 <TableHeader><TableRow><TableHead>Kind</TableHead><TableHead>Ref / Date</TableHead><TableHead>Item</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
                 <TableBody>
-                  {fmcg.variances.slice(0, 5).map((v) => (
-                    <TableRow key={`var-${v.doNo}-${v.itemCode}-${v.location}`}>
-                      <TableCell><Badge variant="neutral">Variance</Badge></TableCell>
-                      <TableCell className="font-mono text-xs">{v.doNo} ({v.doDate})</TableCell>
-                      <TableCell>{v.itemCode}</TableCell>
-                      <TableCell className="text-right">
-                        <DeleteIconForm label="Delete variance" message={`Delete variance ${v.doNo}?`} fields={{ deleteKind: "fmcgVariance", doNo: v.doNo, itemCode: v.itemCode, location: v.location }} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
                   {fmcg.consignments.slice(0, 5).map((c) => (
                     <TableRow key={`cns-${c.receivedDate}-${c.lineNo}`}>
                       <TableCell><Badge variant="neutral">Consignment</Badge></TableCell>
@@ -1110,7 +1100,7 @@ async function SalesFmcgTab({
                       </TableCell>
                     </TableRow>
                   ))}
-                  {!fmcg.variances.length && !fmcg.consignments.length && !fmcg.expiry.length && (
+                  {!fmcg.consignments.length && !fmcg.expiry.length && (
                     <TableRow><TableCell colSpan={4} className="text-center text-xs text-muted-foreground">No control rows recorded.</TableCell></TableRow>
                   )}
                 </TableBody>

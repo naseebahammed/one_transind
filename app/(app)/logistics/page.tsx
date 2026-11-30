@@ -149,7 +149,6 @@ async function Content() {
         <Suspense fallback={null}>
           <PendingDeliveryKpi pendingPromise={pendingPromise} language={language} />
         </Suspense>
-        {hasFmcgStock && <Kpi label={translate("Short deliveries")} value={fmt(warehouseSummary.shortDeliveryOrders)} delta={translate("Orders · last 30 days")} />}
       </div>
       <div className="grid">
         {shipments.length > 0 && <Panel span={12} title={translate("Shipments")}>
@@ -190,7 +189,6 @@ async function Content() {
                   <th className="n">{translate("Balance qty")}</th>
                   <th className="n">{translate("Allocated qty")}</th>
                   <th className="n">{translate("Value (QAR)")}</th>
-                  <th className="n">{translate("Short deliveries (30d)")}</th>
                   {hasExpiry && <th className="n">{translate("Expiring ≤90d")}</th>}
                 </tr>
               </thead>
@@ -202,7 +200,6 @@ async function Content() {
                     <td className="n num">{fmt(loc.qtyBalance)}</td>
                     <td className="n num">{fmt(loc.qtyAllocated)}</td>
                     <td className="n num">{money(loc.stockValue)}</td>
-                    <td className="n num">{loc.shortDeliveryValue > 0 ? money(loc.shortDeliveryValue) : "—"}</td>
                     {hasExpiry && <td className="n num">{loc.expiringCost90d > 0 ? money(loc.expiringCost90d) : "—"}</td>}
                   </tr>
                 ))}
@@ -213,7 +210,6 @@ async function Content() {
                     <td className="n num">{fmt(sumOther((loc) => loc.qtyBalance))}</td>
                     <td className="n num">{fmt(sumOther((loc) => loc.qtyAllocated))}</td>
                     <td className="n num">{money(sumOther((loc) => loc.stockValue))}</td>
-                    <td className="n num">{sumOther((loc) => loc.shortDeliveryValue) > 0 ? money(sumOther((loc) => loc.shortDeliveryValue)) : "—"}</td>
                     {hasExpiry && <td className="n num">{sumOther((loc) => loc.expiringCost90d) > 0 ? money(sumOther((loc) => loc.expiringCost90d)) : "—"}</td>}
                   </tr>
                 )}

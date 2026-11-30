@@ -11,6 +11,8 @@ import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { SECTOR } from "@/lib/org";
 import { listSalesDepartmentTargets } from "@/lib/sales-targets";
+import { getPeriod } from "@/lib/period";
+import { salesTable } from "@/lib/server-config";
 import { Drill } from "@/components/Drill";
 import { MonthSelect } from "@/components/MonthSelect";
 import { YearSelect } from "@/components/YearSelect";
@@ -50,6 +52,18 @@ async function DoSalesKpi({ doSalesPromise, deptPromise, mn, language }: { doSal
   );
 }
 
+/** Month-to-date: sales so far against the month's management target (Admin -> Manual entry), pro-rated by days elapsed in the month the data reaches. */
+async function MtdTargetKpi({ year, month, deptPromise, mn, language }: { year: number; month: number; deptPromise: DeptPromise; mn: string; language: Language }) {
+  const translate = translator(language);
+  const target = sum((await listSalesDepartmentTargets(year)).filter((t) => t.code === SECTOR.trading && t.month === month).map((t) => t.target));
+  const sales = sum((await deptPromise).rows.map((r) => r.value));
+  const period = await getPeriod(salesTable());
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const elapsed = period.year === year && period.month === month ? period.day : daysInMonth; // a finished month counts in full
+  const proRated = target * elapsed / daysInMonth;
+  return <Kpi label={`${translate("MTD target achieved")} ${mn}`} value={target ? `${fmt(sales / proRated * 100, 1)}%` : "–"} delta={target ? `${translate("MTD target")}: ${fmt(proRated)} (${elapsed}/${daysInMonth} ${translate("days")})` : translate("Not set")} up />;
+}
+
 /** Management target entered in Admin -> Manual entry: the share of the year target reached by the year's sales so far, with the year target underneath. */
 async function MgmtTargetKpi({ year, language, yearSales }: { year: number; language: Language; yearSales: number }) {
   const rows = (await listSalesDepartmentTargets(year)).filter((t) => t.code === SECTOR.trading);
@@ -72,13 +86,6 @@ async function CustomersKpi({ deptPromise, language }: { deptPromise: DeptPromis
   const active = dept.customers;
   const translate = translator(language);
   return <Kpi label={translate("Active customers")} value={fmt(active)} delta={`${translate("Avg per customer")}: ${fmt(active ? tot / active : 0)}`} up />;
-}
-
-async function ReturnsKpi({ deptPromise, language }: { deptPromise: DeptPromise; language: Language }) {
-  const dept = await deptPromise;
-  const tot = sum(dept.rows.map((r) => r.value)), ret = sum(dept.rows.map((r) => r.creditNotes));
-  const translate = translator(language);
-  return <Kpi label={translate("Returns")} value={`${fmt(ret / 1e6, 2)} M`} delta={`${fmt(tot ? -ret / tot * 100 : 0, 1)}% ${translate("of sales")}`} />;
 }
 
 async function DrillPanel({
@@ -221,7 +228,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <h2 style={{ marginInlineEnd: "auto" }}>{translate("Trading sales (actual)")} · {mn}</h2>
-        <Link href="/trading/variance" className="btn" style={{ textDecoration: "none" }}>{translate("Invoice vs delivery variance")}</Link>
         <MonthSelect value={month} allLabel={translate("All months")} max={11} names={MONTH_NAMES} partial={year === o.year ? o.month : undefined} year={year} base={link("/trading", { year: String(year) })} />
         <YearSelect years={years} value={year} base={link("/trading", { m: monthParam })} />
         <span className="live"><i></i>{translate("Actual")}</span>
@@ -237,14 +243,16 @@ async function Content({ searchParams }: { searchParams: Params }) {
         <Suspense fallback={<KpiSkeleton />}>
           <MarginKpi deptPromise={deptPromise} language={language} />
         </Suspense>
+        {month !== "all" && (
+          <Suspense fallback={<KpiSkeleton />}>
+            <MtdTargetKpi year={year} month={month} deptPromise={deptPromise} mn={mn} language={language} />
+          </Suspense>
+        )}
         <Suspense fallback={<KpiSkeleton />}>
           <MgmtTargetKpi year={year} language={language} yearSales={sum(monthly.filter((r) => r.year === year).map((r) => r.value))} />
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
           <CustomersKpi deptPromise={deptPromise} language={language} />
-        </Suspense>
-        <Suspense fallback={<KpiSkeleton />}>
-          <ReturnsKpi deptPromise={deptPromise} language={language} />
         </Suspense>
       </div>
       <div className="grid">

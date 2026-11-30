@@ -6,7 +6,7 @@ import { departmentsWithManual, readManualSales, salesWithManual } from "@/lib/m
 import { SALES_CACHE_TAG } from "@/lib/sales-targets";
 import { salesTable } from "@/lib/server-config";
 
-// Sales value = IN-DTS and IN-OT invoices plus CR credit notes (already negative), from app.sales_clean: every ERP row of those types, without tax (migrations 023, 033). Data starts 2026-08-09.
+// Sales value = IN-DTS and IN-OT invoices plus CR credit notes (already negative), from app.sales_inv: every ERP row of those types, without tax (migrations 023, 033). Data starts 2026-08-09.
 // Validated via salesTable() so only strict identifier syntax (schema.table or table) can ever be interpolated; trailing "s" is the table alias.
 // Plus the departments typed in by hand in data/manual-sales.json (the ERP does not carry them).
 const departments = () => departmentsWithManual();
@@ -24,31 +24,31 @@ export async function hasSalesView(
 
 /** Compact daily rollup for summary queries (date, department, doc_type, net amount/cost); falls back to salesTable() if app.sales_daily is not present. */
 async function summarySalesSource(): Promise<string> {
-  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_daily")) ? "app.sales_daily" : salesTable();
+  const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily")) ? "app.sales_daily" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 
 /** Compact daily rollup by department, customer group, brand, and doc_type; falls back to salesTable() if app.sales_daily_dims is not present. */
 async function dimsSalesSource(): Promise<string> {
-  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_daily_dims")) ? "app.sales_daily_dims" : salesTable();
+  const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily_dims")) ? "app.sales_daily_dims" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 
 /** Compact daily rollup by customer and brand; falls back to salesTable() if app.sales_customer_daily is not present. */
 async function customerSalesSource(): Promise<string> {
-  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_customer_daily")) ? "app.sales_customer_daily" : salesTable();
+  const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_customer_daily")) ? "app.sales_customer_daily" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 
 /** Compact daily rollup by salesman, brand, department, category, and doc_type; falls back to salesTable() if app.sales_salesman_daily is not present. */
 async function salesmanSalesSource(): Promise<string> {
-  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : salesTable();
+  const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_salesman_daily")) ? "app.sales_salesman_daily" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 
 /** Document-level rollup by date, route, driver, customer, and doc_no; falls back to salesTable() if app.sales_doc_routes is not present. */
 async function routeSalesSource(): Promise<string> {
-  const base = salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_doc_routes")) ? "app.sales_doc_routes" : salesTable();
+  const base = salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_doc_routes")) ? "app.sales_doc_routes" : salesTable();
   return `${salesWithManual(base)} s`;
 }
 const clampMonth = (month: number) => (Number.isInteger(month) && month >= 0 && month <= 11 ? month : 0);
@@ -290,8 +290,8 @@ export async function getDrill(month: MonthPick, kind: "p" | "c", path: string[]
   "use cache";
   cacheTag(SALES_CACHE_TAG);
   cacheLife("days");
-  const useSummaryP = kind === "p" && path.length === 0 && salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_daily"));
-  const useDimsP = !useSummaryP && kind === "p" && path.length === 1 && salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_daily_dims"));
+  const useSummaryP = kind === "p" && path.length === 0 && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily"));
+  const useDimsP = !useSummaryP && kind === "p" && path.length === 1 && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_daily_dims"));
   const fastRollupP = useSummaryP || useDimsP;
   const table = useSummaryP
     ? await summarySalesSource()
@@ -404,8 +404,8 @@ export async function getStats(month: MonthPick, by: "group" | "brand", pickYear
   const { start: safeMonth, months } = pickSpan(month);
   const period = await getPeriod(salesTable()), year = pickYear ?? period.year;
   const monthStart = ymOf(year, safeMonth);
-  // Single-month reads hit the tiny pre-aggregated app.sales_stats_monthly view instead of scanning ~8M sales_clean rows.
-  if (months === 1 && salesTable() === "app.sales_clean" && (await hasSalesView("app.sales_stats_monthly"))) {
+  // Single-month reads hit the tiny pre-aggregated app.sales_stats_monthly view instead of scanning ~8M sales_inv rows.
+  if (months === 1 && salesTable() === "app.sales_inv" && (await hasSalesView("app.sales_stats_monthly"))) {
     const { rows } = await pg.query<{ key: string; value: number; cost: number; items: number; customers: number }>(
       `SELECT key AS key, value::float8 AS value, cost::float8 AS cost, items::int AS items, customers::int AS customers
        FROM app.sales_stats_monthly WHERE month = $1::date AND kind = $2 ORDER BY value DESC`,

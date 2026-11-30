@@ -8,16 +8,6 @@ function sheet(wb: ExcelJS.Workbook, name: string, rows: unknown[][]) {
   rows.forEach((r, i) => r.forEach((v, n) => { ws.getCell(1 + i, 1 + n).value = v as ExcelJS.CellValue; }));
 }
 
-test("variance: dd/mm/yyyy dates are read, figures stay as printed, a row with no date is reported", () => {
-  const wb = new ExcelJS.Workbook();
-  sheet(wb, "Data", [["DO Date", "DO No", "Customer Code", "Customer", "Salesman", "LOC Code", "Store In Charge", "Driver", "Item Code", "Item Desc", "Qty (RV)", "Qty (DO)", "Qty Variance", "Invoice Amount(RV)", "Invoice Amount(DO)", "Value Variance", "BRAND", "S&B", "Manager", "Supervisors"],
-    ["01/11/2026", "636359", "C214668", "RAMEZ", "SANJEEV", "L05", "ANTON", "173-RAVI", "003000230", "KDD JUICE", 120, 0, 120, 243.6, 0, 243.6, "KDD", "x", "SAJID - MT", "IQBAL"], ["", "636360", "", "", "", "L05", "", "", "003000231", "", 1, 0, 1, 2, 0, 2, "KDD", "", "", ""]]);
-  const c = controlFromWorkbook(wb);
-  assert.deepEqual(c.variances.map((v) => [v.doDate, v.doNo, v.itemCode, v.qtyRv, v.qtyDo, v.valueRv]), [["2026-11-01", "636359", "003000230", 120, 0, 243.6]]);
-  assert.equal(c.issues.length, 1);
-  assert.equal(c.issues[0].loaded, false);
-});
-
 test("consignment: found on a sheet called Sheet2, blank invoice dates stay blank, repeated batches each keep a line", () => {
   const wb = new ExcelJS.Workbook();
   sheet(wb, "Sheet2", [["CS Recvd Date.", "Supplier", "INVOICE_DATE", "Order No.", "CS No", "Invoice No.", "Store Loc", "Item Code.", "Item Description.", "Size", "Packing.", "Expiry Date", "EXCISE_TAX_Y_N", "BILL_QTY", "RECVD_QTY"],

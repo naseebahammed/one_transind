@@ -6,7 +6,7 @@ $port = if ($env:PORT) { $env:PORT } else { 3000 }
 $log = Join-Path $PSScriptRoot "..\mail-import.log"
 try {
   $lines = Invoke-RestMethod -Method Post -Uri "http://localhost:$port/api/mail-import" -Headers @{ Authorization = "Bearer $token"; "User-Agent" = "one-transind-mail-tick" } -TimeoutSec 600
-  foreach ($line in ($lines | Where-Object { $_.status -in "loaded", "failed", "marked read" })) { "$(Get-Date -Format s) $($line.status): $($line.file) $($line.note)" | Add-Content $log }
+  foreach ($line in ($lines | Where-Object { $_.status -in "loaded", "failed", "marked read", "mark failed" })) { "$(Get-Date -Format s) $($line.status): $($line.file) $($line.note)" | Add-Content $log }
 } catch {
   "$(Get-Date -Format s) error: $($_.Exception.Message)" | Add-Content $log
 }

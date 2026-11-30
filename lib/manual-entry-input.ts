@@ -474,46 +474,6 @@ export function parseManualStockSnapshot(f: FormData): ParseResult<{ asOf: strin
   };
 }
 
-export function parseManualDeliveryVariance(f: FormData): ParseResult<{
-  doDate: string; doNo: string; itemCode: string; location: string; customerCode: string | null; customer: string | null;
-  salesman: string | null; storeInCharge: string | null; driver: string | null; item: string | null; brand: string | null;
-  manager: string | null; supervisor: string | null; qtyRv: number; qtyDo: number; valueRv: number; valueDo: number;
-}> {
-  const doDate = parseIsoDate(f.get("doDate"));
-  const doNo = cleanText(f.get("doNo"), 60);
-  const itemCode = cleanText(f.get("itemCode"), 40);
-  const location = cleanText(f.get("location"), 80);
-  if (!doDate || !doNo || !itemCode || !location) return { error: "DO date, DO number, item code, and location are required." };
-  const qtyRv = parseRequiredAmount(f.get("qtyRv"), true);
-  const qtyDo = parseRequiredAmount(f.get("qtyDo"), true);
-  const valueRv = parseRequiredAmount(f.get("valueRv"), true);
-  const valueDo = parseRequiredAmount(f.get("valueDo"), true);
-  if (qtyRv === null || qtyDo === null || valueRv === null || valueDo === null) {
-    return { error: "Enter valid RV and DO quantities and amounts in QAR." };
-  }
-  return {
-    data: {
-      doDate,
-      doNo,
-      itemCode,
-      location,
-      customerCode: cleanText(f.get("customerCode"), 40) || null,
-      customer: cleanText(f.get("customer"), 160) || null,
-      salesman: cleanText(f.get("salesman"), 80) || null,
-      storeInCharge: cleanText(f.get("storeInCharge"), 80) || null,
-      driver: cleanText(f.get("driver"), 80) || null,
-      item: cleanText(f.get("item"), 160) || null,
-      brand: cleanText(f.get("brand"), 80) || null,
-      manager: cleanText(f.get("manager"), 80) || null,
-      supervisor: cleanText(f.get("supervisor"), 80) || null,
-      qtyRv,
-      qtyDo,
-      valueRv,
-      valueDo,
-    },
-  };
-}
-
 export function parseManualConsignment(f: FormData): ParseResult<{
   receivedDate: string; lineNo: number; consignmentNo: string; orderNo: string | null; invoiceNo: string | null;
   invoiceDate: string | null; supplier: string | null; location: string | null; itemCode: string; item: string | null;

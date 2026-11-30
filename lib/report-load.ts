@@ -83,7 +83,7 @@ export async function loadReportFile(type: string, company: Company, u: Upload, 
     const control = controlFromWorkbook(wb);
     if (control.rowsRead) {
       await importControl(u, control);
-      const what = [control.variances.length && `${control.variances.length} delivery variances`, control.consignments.length && `${control.consignments.length} consignment lines`, control.expiry.length && `${control.expiry.length} expiry rows for ${control.expiryReport}, ${control.expiryDate}`].filter(Boolean).join(", ");
+      const what = [control.consignments.length && `${control.consignments.length} consignment lines`, control.expiry.length && `${control.expiry.length} expiry rows for ${control.expiryReport}, ${control.expiryDate}`].filter(Boolean).join(", ");
       return { rows: control.rowsRead, ok: `Loaded ${what}.${control.issues.length ? ` ${control.issues.length} to check, first: ${control.issues[0].reason}` : ""}` };
     }
     const b = balancesFromWorkbook(wb, u.name);

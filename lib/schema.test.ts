@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "058_sales_stats_monthly");
+  assert.equal(LATEST_MIGRATION_ID, "060_drop_delivery_variances");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -472,4 +472,25 @@ test("migrate applies 058_sales_stats_monthly additively: monthly group and bran
   assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_stats_monthly AS/);
   assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS sales_stats_monthly_uniq ON app\.sales_stats_monthly\(month, kind, key\)/);
   assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
+});
+
+test("migrate applies 059_sales_inv: only renames app.sales_clean and its indexes, no data is dropped", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "059_sales_inv");
+  const record = executed.find((step) => step.params?.[0] === "059_sales_inv");
+  assert.ok(record, "expected 059 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /ALTER MATERIALIZED VIEW IF EXISTS app\.sales_clean RENAME TO sales_inv/);
+  assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE)\b/i);
+});
+
+test("migrate applies 060_drop_delivery_variances: drops only the variance view and table", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({ query: async (sql, params) => { executed.push({ sql, params }); return { rows: [] }; } }, "060_drop_delivery_variances");
+  const record = executed.find((step) => step.params?.[0] === "060_drop_delivery_variances");
+  assert.ok(record, "expected 060 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /DROP VIEW IF EXISTS rpt\.delivery_variances/);
+  assert.match(sql, /DROP TABLE IF EXISTS app\.delivery_variances/);
+  assert.equal((sql.match(/DROP /g) ?? []).length, 2);
 });

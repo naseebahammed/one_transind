@@ -61,11 +61,6 @@ test("the Dukan Food total book (.xls) is mapped, its summary copy is not", () =
   assert.deepEqual(names("DUKAN-TEST -SUMMARY-NOV-2026.xls"), []);
 });
 
-test("delivery variance is loaded only from shafi", () => {
-  assert.deepEqual(rulesFor("VARIANCE REPORT NOVEMBER -2026.xlsx", "shafi@transindgroup.com").map((r) => r.name), ["Delivery variance"]);
-  assert.deepEqual(rulesFor("VARIANCE REPORT NOVEMBER -2026.xlsx", "naseeb@transindgroup.com"), []);
-});
-
 test("top perfume monthly sales is loaded only from naseeb or mohammed, not unnik", () => {
   assert.deepEqual(rulesFor("TOP PERFUMES SALES NOV2026.xlsx", "naseeb@transindgroup.com").map((r) => r.name), ["Top Perfume monthly sales"]);
   assert.deepEqual(rulesFor("TOP PERFUMES SALES NOV2026.xlsx", "mohammed@transindgroup.com").map((r) => r.name), ["Top Perfume monthly sales"]);

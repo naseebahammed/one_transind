@@ -1,10 +1,10 @@
-// Re-reads the ERP sales table into app.sales_clean and refreshes its rollups. Run after every ERP load: node --env-file=.env.local scripts/refresh-sales.mjs
+// Re-reads the ERP sales table into app.sales_inv and refreshes its rollups. Run after every ERP load: node --env-file=.env.local scripts/refresh-sales.mjs
 import pg from "pg";
 const c = new pg.Client({ host: process.env.PGHOST, port: Number(process.env.PGPORT || 5432), database: process.env.PGDATABASE, user: process.env.PGUSER, password: process.env.PGPASSWORD, ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: false } : false });
 await c.connect();
 const t0 = Date.now();
-await c.query("REFRESH MATERIALIZED VIEW app.sales_clean");
-console.log(`app.sales_clean refreshed in ${Date.now() - t0}ms:`, (await c.query("SELECT count(*) FROM app.sales_clean")).rows[0]);
+await c.query("REFRESH MATERIALIZED VIEW app.sales_inv");
+console.log(`app.sales_inv refreshed in ${Date.now() - t0}ms:`, (await c.query("SELECT count(*) FROM app.sales_inv")).rows[0]);
 const ROLLUPS = [
   "app.sales_daily",
   "app.sales_monthly",
