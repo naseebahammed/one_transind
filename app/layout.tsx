@@ -14,6 +14,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* use-credentials sends the Cloudflare Access cookie; Next's own manifest link omits it */}
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
         <script dangerouslySetInnerHTML={{ __html: INIT_PREFS }} />
         <script dangerouslySetInnerHTML={{ __html: REGISTER_WORKER }} />
       </head>

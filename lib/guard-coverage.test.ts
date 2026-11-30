@@ -228,7 +228,7 @@ test("secret and SQL-identifier environment variables are read only inside lib/s
 
 test("uploaded files use private storage and never write to public/ or local disk", () => {
   const publicEntries = readdirSync(join(ROOT_DIR, "public"));
-  assert.deepEqual(publicEntries, ["logo.webp", "sw.js"], `Unexpected files in public/: ${publicEntries.join(", ")}`);
+  assert.deepEqual(publicEntries, ["logo.webp", "manifest.webmanifest", "sw.js"], `Unexpected files in public/: ${publicEntries.join(", ")}`);
 
   const runtimeFiles = [
     ...walkFiles(APP_DIR),

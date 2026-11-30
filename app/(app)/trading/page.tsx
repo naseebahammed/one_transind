@@ -40,20 +40,6 @@ async function SalesKpi({ deptPromise, doSalesPromise, mn, language }: { deptPro
   return <Kpi label={`${translate("Total Posted + DO Sales")} ${mn}`} value={`${fmt(tot / 1e6, 2)} M`} delta={fmt(tot)} up />;
 }
 
-async function DoSalesKpi({ doSalesPromise, deptPromise, mn, language }: { doSalesPromise: Promise<number>; deptPromise: DeptPromise; mn: string; language: Language }) {
-  // Once app.sales_do exists the department rows already include finalized DOs; before that they are posted only, so the DOs are added here.
-  const [doSales, dept] = [await doSalesPromise, await deptPromise];
-  const rowsTotal = sum(dept.rows.map((r) => r.value));
-  const posted = dept.doIncluded ? rowsTotal - doSales : rowsTotal;
-  const translate = translator(language);
-  return (
-    <>
-      <Kpi label={`${translate("DO Sales (Finalized - Yet to Deliver & Post)")} ${mn}`} value={`${fmt(doSales / 1e6, 2)} M`} />
-      <Kpi label={`${translate("Posted Sales")} ${mn}`} value={`${fmt(posted / 1e6, 2)} M`} delta={fmt(posted)} up />
-    </>
-  );
-}
-
 /** Month-to-date: sales so far against the month's management target (Admin -> Manual entry), pro-rated by days elapsed in the month the data reaches. */
 async function MtdTargetKpi({ year, month, deptPromise, mn, language }: { year: number; month: number; deptPromise: DeptPromise; mn: string; language: Language }) {
   const translate = translator(language);
@@ -245,9 +231,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
       <div className="kpis">
         <Suspense fallback={<KpiSkeleton />}>
           <SalesKpi deptPromise={deptPromise} doSalesPromise={doSalesPromise} mn={mn} language={language} />
-        </Suspense>
-        <Suspense fallback={<><KpiSkeleton /><KpiSkeleton /></>}>
-          <DoSalesKpi doSalesPromise={doSalesPromise} deptPromise={deptPromise} mn={mn} language={language} />
         </Suspense>
         <Suspense fallback={<KpiSkeleton />}>
           <MarginKpi deptPromise={deptPromise} language={language} />
