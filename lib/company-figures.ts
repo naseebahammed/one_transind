@@ -311,6 +311,18 @@ export async function listBranchesReceiptsPeriods(branchIds: number[], periods: 
   return out;
 }
 
+/** One or a few days of a branch's takings (a daily PDF): only those days are replaced, the rest of the month stays. */
+export const importReceiptDays = (u: Upload & { branchId: number }, rows: ReceiptRow[], quality: ImportQuality) =>
+  numbering(async (c) => {
+    const periods = [...new Set(rows.map((r) => `${r.date.slice(0, 7)}-01`))];
+    const clash = await takingsClash(c, u.companyId, periods);
+    if (clash) throw new Error(clash);
+    const id = await addImport(c, u, rows.length, periods, quality);
+    await c.query("DELETE FROM app.daily_receipts WHERE branch_id=$1 AND date = ANY($2::date[])", [u.branchId, [...new Set(rows.map((r) => r.date))]]);
+    await c.query(`INSERT INTO app.daily_receipts(company_id,branch_id,date,line,value,import_id) SELECT $1,$2,d,l,v,$6 FROM unnest($3::date[],$4::text[],$5::numeric[]) AS t(d,l,v)`,
+      [u.companyId, u.branchId, rows.map((r) => r.date), rows.map((r) => r.line), rows.map((r) => r.value), id]);
+  }, u.companyId);
+
 /** All or nothing: the months in the file replace the same months of that branch (so a cleared cell or trailing day removes its old value), every other month stays as it is. */
 export const importReceipts = (u: Upload & { branchId: number }, rows: ReceiptRow[], quality: ImportQuality) =>
   numbering(async (c) => {

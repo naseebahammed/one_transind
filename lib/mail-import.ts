@@ -7,6 +7,7 @@ import { downloadAttachment, listAttachments, markMessageRead } from "@/lib/mail
 import { pickCompany, rulesFor } from "@/lib/mail-rules";
 import { fullyLoadedMessages, mailSkipReason } from "@/lib/mail-skip";
 import { legacyXlsToXlsx } from "@/lib/pos-file";
+import { loadSalonPdf } from "@/lib/pos-pdf-load";
 import { loadReportFile, refresh } from "@/lib/report-load";
 import { loadSalesReport, SALES_REPORT_TYPES } from "@/lib/sales-report-load";
 import { inspectWorkbookArchive, sanitizeUploadFileName } from "@/lib/upload-security";
@@ -21,8 +22,10 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
   const attachments = (await listAttachments()).sort((a, b) => a.received.localeCompare(b.received));
   for (const attachment of attachments) {
     // An old-format .xls is tried only when a rule names it; it is converted to .xlsx once downloaded.
-    const legacy = /\.xls$/i.test(attachment.name) && rulesFor(attachment.name, attachment.sender).length > 0;
-    const skip = mailSkipReason(legacy ? `${attachment.name}x` : attachment.name, attachment.size, MAX_UPLOAD_BYTES);
+    // A PDF is tried the same way, only when a rule names it.
+    const ruled = rulesFor(attachment.name, attachment.sender).length > 0;
+    const legacy = ruled && /\.xls$/i.test(attachment.name);
+    const skip = mailSkipReason(ruled ? attachment.name.replace(/\.(xls|pdf)$/i, ".xlsx") : attachment.name, attachment.size, MAX_UPLOAD_BYTES);
     const base = { received: attachment.received, sender: attachment.sender, file: attachment.name };
     if (skip) {
       // Old-format .xls files are the POS reports mailed beside the deposit book; they don't keep a mail unread.
@@ -50,7 +53,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
       const record = (ok: boolean, note: string) => q("INSERT INTO app.mail_imports(message_id, attachment_id, rule, file_name, ok, note) VALUES($1,$2,$3,$4,$5,$6)", [attachment.messageId, attachment.attachmentId, rule.name, attachment.name, ok, note]);
       try {
         file ??= legacy ? legacyXlsToXlsx(await downloadAttachment(attachment)) : await downloadAttachment(attachment);
-        const archive = inspectWorkbookArchive(file);
+        const archive = rule.type === "salon_pdf" ? (file.subarray(0, 5).toString() === "%PDF-" ? { ok: true as const, mimeType: "application/pdf" } : { ok: false as const, error: "Not a PDF file." }) : inspectWorkbookArchive(file);
         if (!archive.ok) throw new Error(archive.error);
         const picked = pickCompany(rule, await listCompanies("", rule.company.sector));
         if ("error" in picked) throw new Error(picked.error);
@@ -62,7 +65,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
         }
         const upload: Upload = { companyId: picked.company.id, section: rule.type, name: sanitizeUploadFileName(attachment.name), type: archive.mimeType, buf: file, branchId, uploadedBy: "mail import" };
         try {
-          const { rows, ok } = SALES_REPORT_TYPES.includes(rule.type) ? await loadSalesReport(rule.type, file) : await loadReportFile(rule.type, picked.company, upload, new Date().getFullYear());
+          const { rows, ok } = rule.type === "salon_pdf" ? await loadSalonPdf(upload) : SALES_REPORT_TYPES.includes(rule.type) ? await loadSalesReport(rule.type, file) : await loadReportFile(rule.type, picked.company, upload, new Date().getFullYear());
           await addLog(`Mail import: ${rule.name} (${upload.name})`, true, rows);
           await record(true, ok);
           line("loaded", ok);

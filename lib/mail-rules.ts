@@ -22,7 +22,7 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Tenancy and occupancy", type: "tenancy", sender: /^ansil@/i, file: /^[a-z]+\s+\d{4}\.xlsx$/i, company: { sector: SECTOR.realEstate, name: /balasem gardens 1$/i } }, // only labels the upload; the loader matches each sheet to its own company
   { name: "Consignment", type: "balances", file: /consignment/i, company: trading },
   { name: "Stock report", type: "balances", file: /stock report/i, company: trading },
-  { name: "Delivery variance", type: "balances", file: /variance report/i, company: trading },
+  { name: "Delivery variance", type: "balances", sender: /^shafi@/i, file: /variance report/i, company: trading },
   { name: "Item reference data", type: "masters", file: /stock report/i, company: trading },
   { name: "Market audit", type: "masters", file: /market audit/i, company: trading },
   { name: "Brand wise sales", type: "brand_wise", file: /brand wise/i, company: trading },
@@ -41,6 +41,8 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Dukan Food monthly sales", type: "dukan", sender: /^naseeb@transindgroup\.com$/i, file: /duk?h?an.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /duk?h?an/i }, branch: /umm\s*salal/i },
   // Arrives as an old-format .xls (converted on load). The "-SUMMARY" copy has old dates and is not matched.
   { name: "Dukan Food deposit", type: "dukan", file: /^dukan-total.*\.xls$/i, company: { sector: SECTOR.retail, name: /^dukhan foods$/i }, branch: /^ummusalal$/i },
+  // One PDF per day from the salon's POS: it saves that day only.
+  { name: "Pavati daily sales", type: "salon_pdf", sender: /^pavati@/i, file: /^sales for.*\.pdf$/i, company: { sector: SECTOR.healthBeauty, name: /^pavati glamour lounge$/i }, branch: /^main$/i },
   { name: "Salesman targets", type: "masters", sender: /^shafi@/i, file: /^daily sales report/i, company: trading },
 ];
 
