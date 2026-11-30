@@ -13,12 +13,12 @@ export function branchBlocksFromWorkbook(wb: ExcelJS.Workbook, fromYear = 0) {
   if (!ws) return null;
   const sheet = ws.name.trim(), names = ws.getRow(2), heads = ws.getRow(3);
   if (/^s\.?\s*no/i.test(text(names.getCell(1).value))) return null; // a serial-number column, not dates (the 120 Al Sadd 1 BHK / 2 BHK report)
-  if (!text(names.getCell(2).value) || !text(heads.getCell(2).value)) return null;
   const branchNames: string[] = [], channels: { column: number; line: string; branch: number }[] = [];
   let hasTotal = false;
   for (let c = 2; c <= ws.columnCount; c++) {
     const name = text(names.getCell(c).value), head = text(heads.getCell(c).value);
     if (name && name !== branchNames.at(-1)) branchNames.push(name); // a merged heading repeats its name across the block
+    if (!branchNames.length) continue; // skip leading columns with no branch heading (e.g. Marketing Exp.)
     if (/total/i.test(head)) hasTotal = true; // every total (block, sub, grand) is skipped: counting it would double the sales
     else if (head) channels.push({ column: c, line: head[0].toUpperCase() + head.slice(1).toLowerCase(), branch: branchNames.length - 1 });
   }

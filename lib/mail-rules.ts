@@ -36,7 +36,7 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Deposit: Burger Stop Gharafa", type: "receipts", file: /msg burger stop.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^gharafa$/i },
   { name: "Deposit: Mr. Shawarma Musherib", type: "receipts", file: /mr\s*shawarma\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^musherib$/i },
   { name: "Deposit: Burger Stop Musherib", type: "receipts", file: /burger\s*stop\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^musherib$/i },
-  { name: "Top Perfume monthly sales", type: "branch_blocks", sender: /^unnik@transindgroup\.com$/i, file: /top\s*perfume.*\.xlsx$/i, company: { sector: SECTOR.healthBeauty, name: /top\s*perfume/i } }, // the file name is a guess; this sender also mails the Group Daily and Restaurant reports, so it must name Top Perfume
+  { name: "Top Perfume monthly sales", type: "branch_blocks", sender: /^(naseeb|mohammed)@transindgroup\.com$/i, file: /top\s*perfume.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /top\s*perfume/i } },
   // The file name and branch are guesses from the dsr test file: a wrong one fails safe (skipped, or "0 branches match"), it never loads into another branch.
   { name: "Dukan Food monthly sales", type: "dukan", sender: /^naseeb@transindgroup\.com$/i, file: /duk?h?an.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /duk?h?an/i }, branch: /umm\s*salal/i },
   // Arrives as an old-format .xls (converted on load). The "-SUMMARY" copy has old dates and is not matched.

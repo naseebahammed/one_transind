@@ -26,3 +26,15 @@ test("reads each branch's channels per day, keeps real zeros, drops the unfilled
 test("a sheet that is not this layout gives null", () => {
   assert.equal(branchBlocksFromWorkbook(book([["x"], ["S.No", "Revenue"], [null, "1 BHK"]])), null);
 });
+
+test("skips a leading non-branch column (such as Marketing Exp.) before the first branch", () => {
+  const r = branchBlocksFromWorkbook(book([
+    ["TOP PERFUME"],
+    ["Date", null, "Bin Omran", "Bin Omran", "Bin Omran"],
+    ["Date", "Marketing Exp.", "Cash", "CARD", "TOTAL"],
+    [new Date(Date.UTC(2026, 10, 23)), "2,985.00", 435, 2599, 6019],
+  ]))!;
+  assert.equal(r.rowsRead, 1);
+  assert.deepEqual(r.branches.map((b) => b.name), ["Bin Omran"]);
+  assert.deepEqual(r.branches[0].rows, [{ date: "2026-11-23", line: "Cash", value: 435 }, { date: "2026-11-23", line: "Card", value: 2599 }]);
+});

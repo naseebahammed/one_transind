@@ -66,6 +66,12 @@ test("delivery variance is loaded only from shafi", () => {
   assert.deepEqual(rulesFor("VARIANCE REPORT NOVEMBER -2026.xlsx", "naseeb@transindgroup.com"), []);
 });
 
+test("top perfume monthly sales is loaded only from naseeb or mohammed, not unnik", () => {
+  assert.deepEqual(rulesFor("TOP PERFUMES SALES NOV2026.xlsx", "naseeb@transindgroup.com").map((r) => r.name), ["Top Perfume monthly sales"]);
+  assert.deepEqual(rulesFor("TOP PERFUMES SALES NOV2026.xlsx", "mohammed@transindgroup.com").map((r) => r.name), ["Top Perfume monthly sales"]);
+  assert.deepEqual(rulesFor("Top Perfume Daily Sales Report Nov -2026.xlsx", "unnik@transindgroup.com"), []);
+});
+
 test("Pavati's daily PDF is mapped, other PDFs are not", () => {
   const names = (file: string, sender: string) => rulesFor(file, sender).map((rule) => rule.name);
   assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "pavati@transindgroup.com"), ["Pavati daily sales"]);
