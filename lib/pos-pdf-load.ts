@@ -8,6 +8,6 @@ export async function loadSalonPdf(u: Upload) {
   const { text } = await extractText(await getDocumentProxy(new Uint8Array(u.buf)), { mergePages: true });
   const day = salonPdfDay(text);
   if ("error" in day) throw new Error(day.error);
-  await importReceiptDays({ ...u, branchId: u.branchId }, day.rows, { rowsRead: day.rows.length, controlTotal: day.total, issues: [] });
+  await importReceiptDays({ ...u, section: "receipts", branchId: u.branchId }, day.rows, { rowsRead: day.rows.length, controlTotal: day.total, issues: [] });
   return { rows: day.rows.length, ok: `Loaded ${day.date}: ${day.total} QAR.` };
 }

@@ -74,6 +74,6 @@ test("top perfume monthly sales is loaded only from naseeb or mohammed, not unni
 
 test("Pavati's daily PDF is mapped, other PDFs are not", () => {
   const names = (file: string, sender: string) => rulesFor(file, sender).map((rule) => rule.name);
-  assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "pavati@transindgroup.com"), ["Pavati daily sales"]);
+  assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "pavati@transindgroup.com"), ["Pavati daily PDF"]);
   assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "someone@transindgroup.com"), []);
 });

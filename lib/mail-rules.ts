@@ -42,7 +42,7 @@ export const MAIL_RULES: readonly MailRule[] = [
   // Arrives as an old-format .xls (converted on load). The "-SUMMARY" copy has old dates and is not matched.
   { name: "Dukan Food deposit", type: "dukan", file: /^dukan-total.*\.xls$/i, company: { sector: SECTOR.retail, name: /^dukhan foods$/i }, branch: /^ummusalal$/i },
   // One PDF per day from the salon's POS: it saves that day only.
-  { name: "Pavati daily sales", type: "salon_pdf", sender: /^pavati@/i, file: /^sales for.*\.pdf$/i, company: { sector: SECTOR.healthBeauty, name: /^pavati glamour lounge$/i }, branch: /^main$/i },
+  { name: "Pavati daily PDF", type: "salon_pdf", sender: /^pavati@/i, file: /^sales for.*\.pdf$/i, company: { sector: SECTOR.healthBeauty, name: /^pavati glamour lounge$/i }, branch: /^main$/i },
   { name: "Salesman targets", type: "masters", sender: /^shafi@/i, file: /^daily sales report/i, company: trading },
 ];
 
