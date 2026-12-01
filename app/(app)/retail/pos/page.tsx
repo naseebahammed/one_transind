@@ -53,8 +53,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
               <Kpi label={translate("Stock at cost")} value={latest ? `${money(latest.stockCost ?? 0)} QAR` : "—"} delta={latest ? MONTHS[Number(latest.period.slice(5, 7)) - 1] : undefined} />
             </div>
             <div className="tw scroll"><table>
-              <thead><tr><th>{translate("Month")}</th><th>{translate("Sales")}</th><th>{translate("Returns")}</th><th>{translate("Gross margin")}</th><th>{translate("Purchases")}</th><th>{translate("Stock at cost")}</th></tr></thead>
-              <tbody>{mine.map((r) => <tr key={r.period}><td>{MONTHS[Number(r.period.slice(5, 7)) - 1]}</td><td>{cell(r.sales)}</td><td>{cell(r.returns)}</td>
+              <thead><tr><th>{translate("Month")}</th><th>{translate("Sales")}</th><th>{translate("Returns")}</th><th>{translate("Deposits (mail)")}</th><th>{translate("Gross margin")}</th><th>{translate("Purchases")}</th><th>{translate("Stock at cost")}</th></tr></thead>
+              <tbody>{mine.map((r) => <tr key={r.period}><td>{MONTHS[Number(r.period.slice(5, 7)) - 1]}</td><td>{cell(r.sales)}</td><td>{cell(r.returns)}</td><td>{cell(r.deposits)}</td>
                 <td>{r.itemSales === null || r.itemCost === null ? "—" : fmt(r.itemSales - r.itemCost)}</td><td>{cell(r.purchases)}</td><td>{cell(r.stockCost)}</td></tr>)}</tbody>
             </table></div>
           </section>

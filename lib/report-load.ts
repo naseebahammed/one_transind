@@ -8,6 +8,7 @@ import { gridFromWorkbook, readWorkbook } from "@/lib/company-template";
 import { capDailyAvailable, checkDaily, cogsForCompany, cogsFromWorkbook, dailyFromWorkbook, dukanFromWorkbook, matchAccounts, pnlFromWorkbook, receiptsFromWorkbook, unitsFromWorkbook } from "@/lib/report-parsers";
 import { REPORTS_CACHE_TAG } from "@/lib/reports";
 import { SALES_CACHE_TAG } from "@/lib/sales-targets";
+import { POS_REPORTS_CACHE_TAG } from "@/lib/pos-reports-records";
 import { branchBlocksFromWorkbook } from "@/lib/branch-blocks";
 import { balancesFromWorkbook } from "@/lib/fmcg-balances";
 import { controlFromWorkbook } from "@/lib/fmcg-control";
@@ -28,7 +29,8 @@ export function refresh(inRoute = false) {
   const expire = inRoute ? (tag: string) => revalidateTag(tag, { expire: 0 }) : updateTag;
   expire(REPORTS_CACHE_TAG);
   expire(SALES_CACHE_TAG);
-  for (const p of ["/admin/finance", "/admin/data-status", "/admin/activity", "/real-estate", "/real-estate/overview", "/real-estate/details", "/restaurants", "/finance", "/dashboard", "/health-beauty", "/retail", "/sales", "/logistics", "/logistics/fleet-expenses"]) revalidatePath(p);
+  expire(POS_REPORTS_CACHE_TAG); // the POS page shows the mailed Dukan deposits
+  for (const p of ["/admin/finance", "/admin/data-status", "/admin/activity", "/real-estate", "/real-estate/overview", "/real-estate/details", "/restaurants", "/finance", "/dashboard", "/health-beauty", "/retail", "/retail/pos", "/sales", "/logistics", "/logistics/fleet-expenses"]) revalidatePath(p);
   revalidatePath("/admin", "layout");
 }
 const monthNames = (rows: { year: number; month: number }[]) => [...new Set(rows.map((r) => `${MONTHS[r.month]} ${r.year}`))].join(", ");
