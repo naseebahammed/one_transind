@@ -66,8 +66,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
     return activeKeys.length > 0 && activeKeys.every((k) => sum(report(reports, y, k).totalCost) !== 0);
   };
   const costed = costedIn(cur);
+  // One company: the stay report's room plus other revenue wins, the P&L only fills months it does not cover. "All": the P&L first, as the stay report cannot be added across companies that have no daily report.
+  const monthRevenue = (j: number) => R[j].revenue.map((v, m) => { const stayMonth = O[j][m], withRoom = !all || R.some((x) => sum(x.roomRent) !== 0), daily = stayMonth.other + (withRoom ? stayMonth.room : 0); return all ? v || daily : daily || v; });
+  const salesNow = monthRevenue(idx), salesBefore = idx > 0 ? monthRevenue(idx - 1) : undefined, sales = sum(salesNow);
   // Compare against the same months last year: the current year is usually only partly loaded.
-  const upto = Math.max(1, ...c.revenue.map((v, i) => (v ? i + 1 : 0)));
+  const upto = Math.max(1, ...salesNow.map((v, i) => (v ? i + 1 : 0)));
   const ytd = (a: number[]) => sum(a.slice(0, upto));
   const delta = (a: number, b?: number) => (b ? `${a >= b ? "+" : ""}${fmt(((a - b) / Math.abs(b)) * 100, 1)}% ${translate("vs")} ${upto < 12 ? `${MONTHS[0]}–${MONTHS[upto - 1]} ` : ""}${prev}` : undefined);
   return (
@@ -96,7 +99,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
       ) : (
         <>
           <div className="kpis">
-            <Kpi label={`${translate("Revenue")} ${cur}`} value={`${fmt(rev / 1e6, 2)} M`} delta={delta(rev, p && ytd(p.revenue))} spark={c.revenue.map((v) => v / 1e6)} up={!p || rev >= ytd(p.revenue)} />
+            <Kpi label={`${translate("Revenue")} ${cur}`} value={`${fmt(sales / 1e6, 2)} M`} delta={delta(sales, salesBefore && ytd(salesBefore))} spark={salesNow.map((v) => v / 1e6)} up={!salesBefore || sales >= ytd(salesBefore)} />
             {costed ? <>
               <Kpi label={`${translate("Total cost")} ${cur}`} value={`${fmt(cost / 1e6, 2)} M`} delta={delta(cost, p && ytd(p.totalCost))} spark={c.totalCost.map((v) => v / 1e6)} up={!p || cost <= ytd(p.totalCost)} />
               <Kpi label={`${translate("Net profit")} ${cur}`} value={`${fmt(net / 1e6, 2)} M`} delta={delta(net, p && ytd(p.net))} spark={c.net.map((v) => v / 1e6)} up={!p || net >= ytd(p.net)} />
@@ -105,8 +108,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
           </div>
           <div className="grid">
             <Panel span={12} title={translate("Revenue by month")}>
-              {/* No P&L revenue for a month: fall back to the daily stay report (room revenue counts only where the P&L books "Room Rent", as for Al Manzil; for 120 Al Sadd the P&L is rental income, so only other revenue); if that has no days either, no bar. */}
-              <CompareChart years={ys} series={R.map((r, j) => r.revenue.map((v, m) => { const daily = O[j][m].days ? O[j][m].other + (R.some((x) => sum(x.roomRent) !== 0) ? O[j][m].room : 0) : 0; return (v || daily) / 1e6 || null; }))} sel={upto - 1} />
+              {/* Single company: the stay report's room plus other revenue, the P&L only for months before it starts. All: the P&L, then the stay report where the P&L has no month (room revenue only counts where a P&L books "Room Rent", as for Al Manzil). */}
+              <CompareChart years={ys} series={ys.map((_, j) => monthRevenue(j).map((v) => v / 1e6 || null))} sel={upto - 1} />
             </Panel>
             {costed && <Panel span={12} title={translate("Net profit / loss by month")}>
               <CompareChart years={ys} series={R.map((r) => r.net.map((v, m) => (r.revenue[m] ? v / 1e6 : null)))} sel={upto - 1} />
@@ -117,11 +120,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
             {costed && <Panel span={6} title={`${translate("Cost breakdown")} - ${cur}`}>
               <HBars rows={c.costGroups.map(([l, d]) => ({ l, v: sum(d) / 1e6 })).sort((a, b) => b.v - a.v)} unit=" M" />
             </Panel>}
-            {ys.map((y, i) => { const v = sum(R[i].revenue), tc = sum(R[i].totalCost), n = sum(R[i].net); return (
+            {ys.map((y, i) => { const v = sum(R[i].revenue), salesOfYear = sum(monthRevenue(i)), tc = sum(R[i].totalCost), n = sum(R[i].net); return (
               <Panel key={y} span={ys.length <= 2 ? 6 : 4} title={`${translate("Year by year")} - ${y}`} src={`Full detail and upload: Admin › Company finance${selected ? ` (${selected.name})` : ""}`}>
                 <div className="tw"><table>
                   <tbody>
-                    <tr><td>{translate("Revenue")}</td><td className="n num">{fmt(v)}</td></tr>
+                    <tr><td>{translate("Revenue")}</td><td className="n num">{fmt(salesOfYear)}</td></tr>
                     {costedIn(y) ? <>
                       <tr><td>{translate("Total cost")}</td><td className="n num">{fmt(tc)}</td></tr>
                       <tr><td>{translate("Net")}</td><td className="n num">{fmt(n)}</td></tr>

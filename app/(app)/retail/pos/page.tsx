@@ -20,6 +20,8 @@ export default function Page({ searchParams }: { searchParams: Params }) {
 
 const title = (entity: string) => entity.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const sumOf = (rows: PosMonth[], pick: (row: PosMonth) => number | null) => rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
+// The month's sales: the mailed daily sales book when it is loaded (already net of returns), otherwise the POS register less its returns.
+const monthSales = (row: PosMonth) => row.deposits ?? (row.sales === null ? null : row.sales + (row.returns ?? 0));
 const cell = (value: number | null) => (value === null ? "—" : fmt(value));
 
 // A figure shown as "—" means that report was not loaded for the month; it is not a zero. Margin is item sales minus cost; stock is the cost value at the end of the report's month.
@@ -41,7 +43,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
       <p><Link href="/retail" className="btn" style={{ textDecoration: "none" }}>{translate("‹ Hypermarkets & Retail")}</Link></p>
       <YearSelect years={years} value={year} base="/retail/pos" />
       {entities.map((entity) => {
-        const mine = rows.filter((r) => r.entity === entity), net = sumOf(mine, (r) => (r.sales ?? 0) + (r.returns ?? 0)), margin = sumOf(mine, (r) => (r.itemSales ?? 0) - (r.itemCost ?? 0)), itemSales = sumOf(mine, (r) => r.itemSales);
+        const mine = rows.filter((r) => r.entity === entity), net = sumOf(mine, monthSales), margin = sumOf(mine, (r) => (r.itemSales ?? 0) - (r.itemCost ?? 0)), itemSales = sumOf(mine, (r) => r.itemSales);
         const latest = [...mine].reverse().find((r) => r.stockCost !== null);
         return (
           <section key={entity} className="panel">
@@ -53,8 +55,8 @@ async function Content({ searchParams }: { searchParams: Params }) {
               <Kpi label={translate("Stock at cost")} value={latest ? `${money(latest.stockCost ?? 0)} QAR` : "—"} delta={latest ? MONTHS[Number(latest.period.slice(5, 7)) - 1] : undefined} />
             </div>
             <div className="tw scroll"><table>
-              <thead><tr><th>{translate("Month")}</th><th>{translate("Sales (POS)")}</th><th>{translate("Returns")}</th><th>{translate("Sales (mail)")}</th><th>{translate("Gross margin")}</th><th>{translate("Purchases")}</th><th>{translate("Stock at cost")}</th></tr></thead>
-              <tbody>{mine.map((r) => <tr key={r.period}><td>{MONTHS[Number(r.period.slice(5, 7)) - 1]}</td><td>{cell(r.sales)}</td><td>{cell(r.returns)}</td><td>{cell(r.deposits)}</td>
+              <thead><tr><th>{translate("Month")}</th><th>{translate("Sales")}</th><th>{translate("Returns")}</th><th>{translate("Gross margin")}</th><th>{translate("Purchases")}</th><th>{translate("Stock at cost")}</th></tr></thead>
+              <tbody>{mine.map((r) => <tr key={r.period}><td>{MONTHS[Number(r.period.slice(5, 7)) - 1]}</td><td>{cell(monthSales(r))}</td><td>{cell(r.returns)}</td>
                 <td>{r.itemSales === null || r.itemCost === null ? "—" : fmt(r.itemSales - r.itemCost)}</td><td>{cell(r.purchases)}</td><td>{cell(r.stockCost)}</td></tr>)}</tbody>
             </table></div>
           </section>
