@@ -8,3 +8,14 @@ services:
       - "7000:3000"
     env_file:
       - .env.local
+
+  # Calls the app's mail import every 5 minutes (needs MAIL_IMPORT_TOKEN and the MAIL_* settings in .env.local).
+  mail-import:
+    image: one-transind:latest
+    container_name: one-transind-mail-import
+    restart: unless-stopped
+    depends_on:
+      - app
+    env_file:
+      - .env.local
+    command: ["node", "scripts/mail-import-tick.mjs"]

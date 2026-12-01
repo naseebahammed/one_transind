@@ -2,15 +2,12 @@
 
 Reports mailed to the reports mailbox are loaded by `/api/mail-import` (rules in `lib/mail-rules.ts`). Admin > Mail import shows what could not be read or mapped and has a "Check mail now" button.
 
-## Automatic run
+## Automatic run (Docker)
 
-1. Put `MAIL_IMPORT_TOKEN=<32 or more random characters>` in `.env.local` (never in code).
-2. Register a Windows scheduled task that runs `scripts/mail-import-tick.ps1` every 5 minutes:
+`docker-compose.yml` starts a second container, `mail-import`, next to the app. It runs `scripts/mail-import-tick.mjs`, which calls the app every 5 minutes with a secret key, so nobody has to be signed in.
 
-```
-schtasks /Create /TN "One Transind mail import" /SC MINUTE /MO 5 /F /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\Projects\Sheikh\one_transind\scripts\mail-import-tick.ps1"
-```
+1. Put these in `.env.local` on the server (never in code): `MAIL_IMPORT_TOKEN` (32 or more random characters) and the `MAIL_TENANT_ID`, `MAIL_CLIENT_ID`, `MAIL_CLIENT_SECRET` and `MAIL_MAILBOX` settings.
+2. `docker compose up -d --build`
+3. Watch it with `docker logs -f one-transind-mail-import`. It prints each loaded, failed and marked-read mail.
 
-Use `/RU SYSTEM` on the server so it runs without anyone signed in. The script writes loaded, failed and marked-read mails to `mail-import.log` in the project folder.
-
-The call has to come from outside the app: the app's data layer only works inside a web request, so a timer inside the app fails.
+The call has to come from outside the app: the app's data layer only works inside a web request, so a timer inside the app fails. Only one request is let through without a sign-in: a POST to `/api/mail-import` carrying the exact key (see `proxy.ts` and `lib/mail-token.ts`). Without the key set, that door stays closed.
