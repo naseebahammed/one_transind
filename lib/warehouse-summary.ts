@@ -1,6 +1,6 @@
 // Summarizes FMCG warehouse stock snapshots and near-expiry inventory by warehouse location.
 import { cacheLife, cacheTag } from "next/cache";
-import { q, q1 } from "@/lib/db";
+import { q } from "@/lib/db";
 import { roundMoney } from "@/lib/money";
 import { REPORTS_CACHE_TAG } from "@/lib/reports";
 

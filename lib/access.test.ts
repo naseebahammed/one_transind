@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { canOpen, cleanModules, landingPage } from "./modules.ts";
 import test from "node:test";
-import { apiStatus, devLoginEnabled, hashPassword, inTenant, normalizeEmail, parseAdminEmails, passwordMatches, roleOf, userDisplayName, userInitials } from "./access.ts";
+import { apiStatus, devLoginEnabled, hashPassword, inTenant, normalizeEmail, parseAdminEmails, passwordMatches, userDisplayName, userInitials } from "./access.ts";
 
 test("parseAdminEmails trims, lowercases and drops empties", () => {
   assert.deepEqual(parseAdminEmails(" A@x.com, b@X.com ,,"), ["a@x.com", "b@x.com"]);
@@ -11,19 +11,6 @@ test("parseAdminEmails trims, lowercases and drops empties", () => {
 
 test("normalizeEmail trims and lowercases", () => {
   assert.equal(normalizeEmail(" Aisha@Transind.com "), "aisha@transind.com");
-});
-
-test("roleOf gives admin to env admins whatever the case or spaces", () => {
-  assert.equal(roleOf(" A@X.com ", ["a@x.com"], new Set()), "admin");
-});
-
-test("roleOf gives user to listed people and null to everyone else", () => {
-  assert.equal(roleOf("c@x.com", ["a@x.com"], new Set(["c@x.com"])), "user");
-  assert.equal(roleOf("D@x.com", [], new Set(["c@x.com"])), null);
-});
-
-test("roleOf with no admins configured makes nobody admin", () => {
-  assert.equal(roleOf("a@x.com", [], new Set()), null);
 });
 
 test("inTenant is true only when the issuer contains the token's tenant id", () => {

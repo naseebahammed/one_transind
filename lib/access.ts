@@ -25,13 +25,6 @@ export function userInitials(name: string | null | undefined, email: string): st
 export const parseAdminEmails = (value: string | undefined) =>
   (value ?? "").split(",").map(normalizeEmail).filter(Boolean);
 
-/** Admins come only from the setting; everyone else needs a row in app.users. */
-export function roleOf(email: string, adminEmails: readonly string[], listedEmails: ReadonlySet<string>): Role | null {
-  const who = normalizeEmail(email);
-  if (adminEmails.includes(who)) return "admin";
-  return listedEmails.has(who) ? "user" : null;
-}
-
 const MULTI_TENANT_ISSUERS = new Set(["common", "organizations", "consumers", "v2.0"]);
 
 /** True only when the token came from the single tenant named in the issuer URL (https://login.microsoftonline.com/<tenant>/v2.0). */

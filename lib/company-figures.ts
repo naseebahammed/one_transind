@@ -265,19 +265,6 @@ export const listImports = () =>
 export const getImportFile = (id: number) =>
   q1<{ file: Buffer | null; file_name: string }>("SELECT f.file, i.file_name FROM app.imports i LEFT JOIN app.import_files f ON f.sha256=i.sha256 WHERE i.id=$1", [id]);
 
-/** Latest month with takings for any branch of the given companies, as { year, month 0-11 }; null when nothing is uploaded. */
-export async function latestReceiptMonthForCompanies(companyIds: number[]) {
-  "use cache";
-  cacheTag(REPORTS_CACHE_TAG);
-  cacheLife("hours");
-  if (!companyIds.length) return null;
-  const row = await q1<{ year: number; month: number }>(
-    `SELECT EXTRACT(year FROM max(date))::int AS year, EXTRACT(month FROM max(date))::int - 1 AS month FROM app.daily_receipts WHERE company_id = ANY($1::int[])`,
-    [companyIds],
-  );
-  return row && row.year != null ? row : null;
-}
-
 /** One branch's takings for one month (month 0-11), a row per day and channel. */
 export const listReceipts = (branchId: number, year: number, month: number) =>
   q<ReceiptRow>(`SELECT to_char(date,'YYYY-MM-DD') AS date, line, value::float8 AS value FROM app.daily_receipts WHERE branch_id=$1 AND date >= make_date($2::int,$3::int + 1,1) AND date < make_date($2::int,$3::int + 1,1) + interval '1 month'`, [branchId, year, month]);

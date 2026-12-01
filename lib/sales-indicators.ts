@@ -111,7 +111,6 @@ const loadDbDeps = async () => {
 export async function queryComputedSalesIndicators(
   month: number,
   departmentCode = "",
-  departmentLabel = "",
 ): Promise<Partial<Record<SalesIndicatorKey, number>>> {
   const { pgMod, periodMod, configMod, cleanMod, dataMod } = await loadDbDeps();
   const safeMonth = Number.isInteger(month) && month >= 0 && month <= 11 ? month : 0;
@@ -192,9 +191,8 @@ export async function queryComputedSalesIndicators(
 export async function getComputedSalesIndicators(
   month: number,
   departmentCode = "",
-  departmentLabel = "",
 ): Promise<Partial<Record<SalesIndicatorKey, number>>> {
-  return (await salesCache()).loadCachedComputedSalesIndicators(month, departmentCode, departmentLabel);
+  return (await salesCache()).loadCachedComputedSalesIndicators(month, departmentCode);
 }
 
 export async function queryEffectiveDepartmentTargets(year: number): Promise<SalesDepartmentTargetRow[]> {

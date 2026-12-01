@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/guard";
 const ROOT = join(process.cwd(), "data", "v2");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".js": "text/javascript; charset=utf-8" };
 
-export async function GET(req: Request, { params }: { params: Promise<{ file?: string[] }> }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ file?: string[] }> }) {
   await requireUser("trading");
   const parts = (await params).file;
   if (!parts) return new Response(null, { status: 307, headers: { Location: "/v2/trading-distribution.html" } });

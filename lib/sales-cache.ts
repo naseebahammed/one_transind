@@ -14,11 +14,11 @@ export async function loadCachedPeriodTracking(periodIso: string) {
   return queryPeriodTracking(periodIso);
 }
 
-export async function loadCachedComputedSalesIndicators(month: number, departmentCode = "", departmentLabel = "") {
+export async function loadCachedComputedSalesIndicators(month: number, departmentCode = "") {
   "use cache";
   cacheTag(SALES_CACHE_TAG, SALES_ERP_CACHE_TAG);
   cacheLife("days");
-  return queryComputedSalesIndicators(month, departmentCode, departmentLabel);
+  return queryComputedSalesIndicators(month, departmentCode);
 }
 
 export async function loadCachedEffectiveDepartmentTargets(year: number) {

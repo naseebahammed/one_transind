@@ -13,12 +13,16 @@ async function tick() {
   try {
     const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "user-agent": "one-transind-mail-tick" }, signal: AbortSignal.timeout(10 * 60_000) });
     if (!response.ok) return console.error(`${new Date().toISOString()} error ${response.status}: ${(await response.text()).slice(0, 200)}`);
-    for (const line of await response.json()) if (["loaded", "failed", "marked read"].includes(line.status)) console.log(`${new Date().toISOString()} ${line.status}: ${line.file} ${line.note}`);
+    const lines = await response.json();
+    const changed = lines.filter((line) => ["loaded", "failed", "marked read"].includes(line.status));
+    for (const line of changed) console.log(`${new Date().toISOString()} ${line.status}: ${line.file} ${line.note}`);
+    console.log(`${new Date().toISOString()} checked: ${changed.length} changed`);
   } catch (error) {
-    console.error(`${new Date().toISOString()} error: ${error.message}`);
+    console.error(`${new Date().toISOString()} error: ${error.message}${error.cause ? ` (${error.cause.code ?? error.cause.message})` : ""}`);
   }
 }
 
+await new Promise((resolve) => setTimeout(resolve, 30_000)); // the app container may still be starting
 for (;;) {
   await tick();
   await new Promise((resolve) => setTimeout(resolve, EVERY_MS));

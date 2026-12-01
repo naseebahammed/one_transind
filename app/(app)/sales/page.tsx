@@ -188,7 +188,7 @@ async function SectorIndicatorsPanel({
   const translate = translator(language);
   const [indicatorRows, computedIndicators, returns] = await Promise.all([
     listSalesSectorIndicators(periodIso),
-    getComputedSalesIndicators(month, dept, deptLabel),
+    getComputedSalesIndicators(month, dept),
     getSalesReturns(pick, dept ? [dept] : sectorCodes, year, true),
   ]);
   const indicators = mergeSalesSectorIndicators(computedIndicators, resolveSectorIndicators(indicatorRows, dept));

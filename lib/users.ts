@@ -31,8 +31,6 @@ export async function setUserModules(email: string, values: unknown[]): Promise<
   return {};
 }
 
-export const listedEmails = async () => new Set((await q<{ email: string }>("SELECT email FROM app.users")).map((r) => r.email));
-
 export const isListedEmail = async (email: string) =>
   Boolean(await q1<{ ok: number }>("SELECT 1 AS ok FROM app.users WHERE email = $1", [normalizeEmail(email)]));
 

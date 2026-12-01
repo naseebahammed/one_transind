@@ -471,7 +471,7 @@ const COGS_COLUMNS: Record<string, { company: string; branch?: string[] }> = {
   "mr.shawarma bin omran": { company: "shawarma", branch: ["bin omran"] },
   "mr.shawarma um salal": { company: "shawarma", branch: ["umm salal", "um salal"] }, // closed branch, its months stay as history
   "mr.shawarma musherib": { company: "shawarma", branch: ["musherib"] },
-  "ms 43": { company: "shawarma", branch: ["ms 43"] }, // Jan to May 2024 only
+  "ms 43": { company: "shawarma", branch: ["umm salal", "um salal"] }, // earlier name of Umm Salal
   "mr.shawarma gharafa": { company: "shawarma", branch: ["gharafa"] },
   "abu hamour": { company: "shawarma", branch: ["abu hamour"] },
   "west bay": { company: "shawarma", branch: ["qatar sports club", "west bay", "westbay"] },

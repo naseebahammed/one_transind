@@ -170,8 +170,3 @@ export async function queryPeriodTracking(periodIso: string): Promise<PeriodTrac
 export async function getManagerTracking(periodIso: string): Promise<ManagerTracking> {
   return (await (await salesCache()).loadCachedPeriodTracking(periodIso)).manager;
 }
-
-/** Salesman targets against ERP sales for the month, same data source and day cut-off as getManagerTracking. */
-export async function getSalesmanTracking(periodIso: string): Promise<{ supervisors: SupervisorTracking[] } & Days> {
-  return (await (await salesCache()).loadCachedPeriodTracking(periodIso)).salesman;
-}

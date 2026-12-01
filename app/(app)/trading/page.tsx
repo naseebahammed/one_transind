@@ -1,7 +1,6 @@
 import { requireUser } from "@/lib/guard";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import Link from "next/link";
 import { getBreakdown, getDrill, getDrillLabels, getMonthly, getOverview, getStats } from "@/lib/data";
 import { fmt, MONTHS, MONTH_NAMES, sum } from "@/lib/format";
 import { link, parsePath } from "@/lib/url";
