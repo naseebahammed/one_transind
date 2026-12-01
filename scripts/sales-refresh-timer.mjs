@@ -1,4 +1,4 @@
-// Runs scripts/refresh-sales.mjs at set hours of the day, Qatar time. Runs as its own container (see docker-compose.yml).
+// Runs scripts/refresh-sales.mjs and then scripts/build-v2-sales.mjs at set hours of the day, Qatar time. Runs as its own container (see docker-compose.yml).
 // Default: every 3 hours (01:00, 04:00 ... 22:00), matching how often the Oracle sync loads the ERP table. Change with SALES_REFRESH_HOURS, for example "5,13".
 // shortcut: Qatar is fixed at UTC+3 (no daylight saving), so the offset is hard-coded; change it if the timezone ever changes.
 import { spawn } from "node:child_process";
@@ -17,8 +17,12 @@ for (;;) {
   if (hours.includes(Number(stamp.slice(11))) && stamp !== lastRun) {
     lastRun = stamp;
     console.log(`${new Date().toISOString()} refresh starting`);
-    const code = await new Promise((resolve) => spawn("node", ["scripts/refresh-sales.mjs"], { stdio: "inherit" }).on("exit", resolve));
-    console.log(`${new Date().toISOString()} refresh ${code === 0 ? "finished" : `FAILED (exit ${code})`}`);
+    // The v2 trading dashboard's file is built from the refreshed rollups, so it only runs when the refresh succeeded.
+    for (const script of ["refresh-sales", "build-v2-sales"]) {
+      const code = await new Promise((resolve) => spawn("node", [`scripts/${script}.mjs`], { stdio: "inherit" }).on("exit", resolve));
+      console.log(`${new Date().toISOString()} ${script} ${code === 0 ? "finished" : `FAILED (exit ${code})`}`);
+      if (code !== 0) break;
+    }
   }
   await new Promise((resolve) => setTimeout(resolve, 60_000));
 }
