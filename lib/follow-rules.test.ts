@@ -4,6 +4,7 @@ import {
   CURSOR_FRESH_MILLISECONDS,
   INVITE_EXPIRE_MILLISECONDS,
   PRESENCE_REFRESH_MILLISECONDS,
+  SCROLL_FRESH_MILLISECONDS,
   cleanPath,
   clearInvite,
   createInvite,
@@ -15,8 +16,11 @@ import {
   pageBlocked,
   presenceNeedsWrite,
   reportCursor,
+  reportScroll,
+  scrollOf,
   setWatching,
   watchedCursor,
+  watchedScroll,
 } from "./follow-rules.ts";
 
 test("cleanPath accepts app pages with filters and refuses everything else", () => {
@@ -79,4 +83,24 @@ test("leaders can invite multiple followers, cancel invites, and invites expire 
 
   assert.equal(hasInvite("host@x.com", "bob@x.com", 1000 + INVITE_EXPIRE_MILLISECONDS), false);
   assert.deepEqual(invitesFrom("host@x.com", 1000 + INVITE_EXPIRE_MILLISECONDS), []);
+});
+
+test("scroll positions must be 0..1 fractions, clean their path, and expire after inactivity", () => {
+  reportScroll("s@x.com", { y: 0.45, path: "/trading?m=12" }, 1000);
+  assert.deepEqual(scrollOf("s@x.com", 1000 + SCROLL_FRESH_MILLISECONDS - 1), { y: 0.45, path: "/trading?m=12" });
+  assert.equal(scrollOf("s@x.com", 1000 + SCROLL_FRESH_MILLISECONDS), null);
+
+  reportScroll("s@x.com", { y: 0.5, path: "/admin/users" }, 2000);
+  assert.deepEqual(scrollOf("s@x.com", 2000), { y: 0.5, path: null });
+
+  reportScroll("bad1@x.com", { y: -0.1, path: "/sales" }, 1000);
+  reportScroll("bad2@x.com", { y: 1.5, path: "/sales" }, 1000);
+  reportScroll("bad3@x.com", { y: "0.5", path: "/sales" }, 1000);
+  for (const who of ["bad1@x.com", "bad2@x.com", "bad3@x.com"]) assert.equal(scrollOf(who, 1000), null, who);
+
+  reportScroll("leader2@x.com", { y: 0.7, path: "/sales" });
+  setWatching("fan2@x.com", "leader2@x.com");
+  assert.deepEqual(watchedScroll("fan2@x.com"), { y: 0.7, path: "/sales" });
+  setWatching("fan2@x.com", null);
+  assert.equal(watchedScroll("fan2@x.com"), null);
 });

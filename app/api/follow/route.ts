@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { normalizeEmail } from "@/lib/access";
 import { apiGuard, requireUser } from "@/lib/guard";
-import { reportCursor, watchedCursor } from "@/lib/follow-rules";
+import { reportCursor, reportScroll, watchedCursor, watchedScroll } from "@/lib/follow-rules";
 import { acceptInvite, answerFollow, cancelInvite, declineInvite, followState, inviteFollowers, reportPresence, requestFollow, stopFollow } from "@/lib/following";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -14,14 +14,15 @@ export async function POST(req: Request) {
     const me = normalizeEmail(email);
 
     const raw = await req.text();
-    let body: { action?: unknown; person?: unknown; people?: unknown; path?: unknown; cursor?: unknown; light?: unknown } = {};
+    let body: { action?: unknown; person?: unknown; people?: unknown; path?: unknown; cursor?: unknown; scroll?: unknown; light?: unknown } = {};
     if (raw.length <= 4_096) {
       try { body = JSON.parse(raw); } catch { body = {}; }
     }
 
     reportCursor(me, body.cursor);
-    // A "light" call only moves mouse pointers, so beyond the sign-in check it never touches the database.
-    if (body.light === true) return Response.json({ cursor: watchedCursor(me) }, { headers: NO_STORE });
+    reportScroll(me, body.scroll);
+    // A "light" call only moves mouse pointers and scroll positions, so beyond the sign-in check it never touches the database.
+    if (body.light === true) return Response.json({ cursor: watchedCursor(me), scroll: watchedScroll(me) }, { headers: NO_STORE });
     await reportPresence(me, body.path);
 
     let error: string | undefined;

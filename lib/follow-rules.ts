@@ -10,11 +10,11 @@ export function cleanPath(value: unknown): string | null {
   return value;
 }
 
-// shortcut: a fixed list in code, move it to the accounts table if more people need it.
-const LEADERS_ONLY = ["naseeb@transindgroup.com"];
+// shortcut: a fixed list in code, move it to the accounts table if more admins need it.
+export const HIDDEN_EMAILS = ["naseeb@transindgroup.com"];
 
-/** False for people who may only be followed (and invite others), never follow someone else. */
-export const canFollowOthers = (email: string) => !LEADERS_ONLY.includes(email.toLowerCase());
+/** True for people who stay invisible to others: not listed as online, and their follows are not shown to the person they follow. */
+export const isHidden = (email: string) => HIDDEN_EMAILS.includes(email.toLowerCase());
 
 /** The top-level page area of an address ("/sales?month=3" is "sales"); "" for the home page. */
 export const pageArea = (path: string) => path.split(/[/?#]/)[1] ?? "";
@@ -25,19 +25,22 @@ export const pageBlocked = (path: string, modules: UserModules) => {
   return area !== "" && !canOpen(modules, area);
 };
 
-// shortcut: the next four live in one Node process, so they break if the app runs as several processes (pm2 cluster mode); move them to the database then.
+// shortcut: the next five live in one Node process, so they break if the app runs as several processes (pm2 cluster mode); move them to the database then.
 const store = globalThis as unknown as {
   _followCursors?: Map<string, { x: number; y: number; at: number }>;
+  _followScrolls?: Map<string, { y: number; path: string | null; at: number }>;
   _followWatching?: Map<string, string | null>;
   _followWrites?: Map<string, { path: string; at: number }>;
   _followInvites?: Map<string, { leader: string; follower: string; at: number }>;
 };
 const cursors = (store._followCursors ??= new Map());
+const scrolls = (store._followScrolls ??= new Map());
 const watching = (store._followWatching ??= new Map());
 const writes = (store._followWrites ??= new Map());
 const invites = (store._followInvites ??= new Map());
 
 export const CURSOR_FRESH_MILLISECONDS = 3000;
+export const SCROLL_FRESH_MILLISECONDS = 60_000;
 export const PRESENCE_REFRESH_MILLISECONDS = 5000;
 export const INVITE_EXPIRE_MILLISECONDS = 5 * 60 * 1000;
 
@@ -97,11 +100,29 @@ export function cursorOf(leader: string, now = Date.now()) {
   return found && now - found.at < CURSOR_FRESH_MILLISECONDS ? { x: found.x, y: found.y } : null;
 }
 
+/** Where each leader is scrolled on their current page, as a 0..1 fraction of scrollable height. */
+export function reportScroll(me: string, value: unknown, now = Date.now()) {
+  const entry = value as { y?: unknown; path?: unknown } | null;
+  if (!entry || typeof entry.y !== "number" || !Number.isFinite(entry.y)) return;
+  if (!(entry.y >= 0 && entry.y <= 1)) return;
+  const path = entry.path === undefined ? null : cleanPath(entry.path);
+  scrolls.set(me, { y: entry.y, path, at: now });
+}
+
+export function scrollOf(leader: string, now = Date.now()) {
+  const found = scrolls.get(leader);
+  return found && now - found.at < SCROLL_FRESH_MILLISECONDS ? { y: found.y, path: found.path } : null;
+}
+
 /** Remembers whom `me` follows (null = nobody) so the cheap cursor-only call can answer without the database. */
 export const setWatching = (me: string, leader: string | null) => { watching.set(me, leader); };
 export const watchedCursor = (me: string) => {
   const leader = watching.get(me);
   return leader ? cursorOf(leader) : null;
+};
+export const watchedScroll = (me: string) => {
+  const leader = watching.get(me);
+  return leader ? scrollOf(leader) : null;
 };
 
 /** False when this exact page was already saved moments ago, so a poll does not write to the database every time. */

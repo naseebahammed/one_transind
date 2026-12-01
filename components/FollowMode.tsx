@@ -14,10 +14,13 @@ const LIVE_MILLISECONDS = 250;
 const FULL_EVERY = 4;
 const shortName = (email: string) => email.split("@")[0] || email;
 const here = () => window.location.pathname + window.location.search;
+const readScroll = () => {
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  return { y: max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0, path: here() };
+};
 
 type QueuedAction = { action: string; person?: string; people?: string[] };
 
-const BAR: React.CSSProperties = { position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: 16, zIndex: 40, display: "grid", gap: 8, justifyItems: "center", maxWidth: "calc(100vw - 32px)" };
 const ROW: React.CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "8px 12px", background: "var(--panel)", border: "1px solid var(--line-strong)", borderRadius: 10, color: "var(--ink)", fontSize: 13, boxShadow: "0 6px 20px rgba(0,0,0,.35)" };
 const POPOVER: React.CSSProperties = { position: "absolute", top: "calc(100% + 8px)", insetInlineEnd: 0, zIndex: 40, minWidth: 240, maxWidth: "min(360px, calc(100vw - 32px))", display: "grid", gap: 8, padding: "10px 12px", background: "var(--panel)", border: "1px solid var(--line-strong)", borderRadius: 10, color: "var(--ink)", fontSize: 13, boxShadow: "0 8px 24px rgba(0,0,0,.4)" };
 
@@ -35,12 +38,24 @@ export function FollowMode() {
   const again = useRef(false);
   const pendingActions = useRef<QueuedAction[]>([]);
   const mouse = useRef<{ x: number; y: number } | null>(null);
+  const scrollPos = useRef<{ y: number; path: string } | null>(null);
   const live = useRef(false);
+  const hasFollowers = useRef(false);
   const pendingRef = useRef(false);
   const followingRef = useRef<FollowState["following"]>(null);
   const moved = useRef(false);
   const ticks = useRef(0);
   const applied = useRef("");
+  const appliedScroll = useRef<number | null>(null);
+
+  const applyLeaderScroll = useCallback((scroll: { y: number; path: string | null } | null | undefined) => {
+    if (!scroll) return;
+    if (scroll.path && scroll.path !== here()) return;
+    if (appliedScroll.current !== null && Math.abs(scroll.y - appliedScroll.current) < 0.005) return;
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    appliedScroll.current = scroll.y;
+    window.scrollTo({ top: Math.round(scroll.y * max), behavior: "smooth" });
+  }, []);
 
   const call = useCallback(async (action?: string, person?: string, light = false, people?: string[]) => {
     if (busy.current) {
@@ -54,24 +69,40 @@ export function FollowMode() {
       const response = await fetch("/api/follow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: here(), action, person, people, light, cursor: live.current ? mouse.current : undefined }),
+        body: JSON.stringify({
+          path: here(),
+          action,
+          person,
+          people,
+          light,
+          cursor: hasFollowers.current ? mouse.current : undefined,
+          scroll: hasFollowers.current ? (scrollPos.current ?? readScroll()) : undefined,
+        }),
       });
       if (!response.ok) return;
       if (light) {
-        const answer = (await response.json()) as { cursor: { x: number; y: number } | null };
-        setState((now) => (now && now.following && !now.following.blocked ? { ...now, following: { ...now.following, cursor: answer.cursor } } : now));
+        const answer = (await response.json()) as {
+          cursor: { x: number; y: number } | null;
+          scroll: { y: number; path: string | null } | null;
+        };
+        setState((now) => (now && now.following && !now.following.blocked ? { ...now, following: { ...now.following, cursor: answer.cursor, scroll: answer.scroll } } : now));
+        if (followingRef.current && followingRef.current.online && !followingRef.current.blocked) {
+          applyLeaderScroll(answer.scroll);
+        }
         return;
       }
       const next = (await response.json()) as FollowState & { error?: string };
       if (action) setMessage(next.error ?? "");
       setState(next);
       const target = next.following;
-      if (!target) { applied.current = ""; return; }
+      if (!target) { applied.current = ""; appliedScroll.current = null; return; }
       // Move only when the person being followed moves, so a page that redirects the follower away does not loop.
       if (target.online && !target.blocked && target.path && target.path !== applied.current) {
         applied.current = target.path;
-        if (target.path !== here()) router.push(target.path);
+        appliedScroll.current = null;
+        if (target.path !== here()) { router.push(target.path); return; }
       }
+      if (target.online && !target.blocked) applyLeaderScroll(target.scroll);
     } catch {
       // A missed poll is fine; the next one catches up.
     } finally {
@@ -80,7 +111,7 @@ export function FollowMode() {
       if (queued) void call(queued.action, queued.person, false, queued.people);
       else if (again.current) { again.current = false; void call(); }
     }
-  }, [router]);
+  }, [router, applyLeaderScroll]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -103,22 +134,35 @@ export function FollowMode() {
       }
     };
     tick();
-    const track = (event: MouseEvent) => {
-      if (!live.current) return;
+    const trackPointer = (event: PointerEvent) => {
+      if (!hasFollowers.current) return;
       mouse.current = { x: event.clientX / window.innerWidth, y: event.clientY / window.innerHeight };
       moved.current = true;
     };
-    window.addEventListener("mousemove", track, { passive: true });
+    const trackScroll = () => {
+      if (!hasFollowers.current) return;
+      scrollPos.current = readScroll();
+      moved.current = true;
+    };
+    window.addEventListener("pointermove", trackPointer, { passive: true });
+    window.addEventListener("pointerdown", trackPointer, { passive: true });
+    window.addEventListener("scroll", trackScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("mousemove", track);
+      window.removeEventListener("pointermove", trackPointer);
+      window.removeEventListener("pointerdown", trackPointer);
+      window.removeEventListener("scroll", trackScroll);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [call]);
 
   // Report a page change at once instead of waiting for the next poll, so followers see it sooner.
-  useEffect(() => { void call(); }, [pathname, search, call]);
+  useEffect(() => {
+    appliedScroll.current = null;
+    scrollPos.current = null;
+    void call();
+  }, [pathname, search, call]);
 
   // Refresh the online list immediately when opening the Follow/Invite picker.
   useEffect(() => { if (picking) void call(); }, [picking, call]);
@@ -151,8 +195,9 @@ export function FollowMode() {
   }, [picking]);
 
   if (!state) return null;
-  const { incoming, followers, requested, invitedBy, invited, following, online, canFollow } = state;
-  live.current = Boolean(following) || followers.length > 0;
+  const { incoming, followers, requested, invitedBy, invited, following, online } = state;
+  hasFollowers.current = followers.length > 0;
+  live.current = Boolean(following) || hasFollowers.current;
   pendingRef.current = Boolean(picking) || Boolean(requested) || incoming.length > 0 || invitedBy.length > 0 || invited.length > 0;
   followingRef.current = following;
   const pointer = following && following.online && !following.blocked ? following.cursor : null;
@@ -175,7 +220,7 @@ export function FollowMode() {
           </div>
         )}
         {hasBanners && (
-          <div style={BAR}>
+          <div className="follow-bar">
             {incoming.map((person) => (
               <div key={`in-${person}`} style={ROW}>
                 <span><b>{shortName(person)}</b> wants to follow you</span>
@@ -225,7 +270,7 @@ export function FollowMode() {
   const popover: React.CSSProperties = slot ? { ...POPOVER, position: "static", minWidth: 0, maxWidth: "none", width: "100%" } : POPOVER;
   const controls = !following && (
         <div ref={navRef} style={{ position: "relative", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          {canFollow && !requested && (
+          {!requested && (
             <button type="button" className="btn" onClick={() => setPicking((open) => (open === "follow" ? null : "follow"))} aria-expanded={picking === "follow"}>
               {picking === "follow" ? "Close" : `Follow someone${online.length ? ` · ${online.length} online` : ""}`}
             </button>
@@ -234,7 +279,7 @@ export function FollowMode() {
             {picking === "invite" ? "Close" : `Invite followers${invitable.length ? ` · ${invitable.length}` : ""}`}
           </button>
 
-          {picking === "follow" && canFollow && !requested && (
+          {picking === "follow" && !requested && (
             <div style={popover}>
               {online.length === 0 ? <span>No one else is online.</span> : (
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
