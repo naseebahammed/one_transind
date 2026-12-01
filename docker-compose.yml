@@ -20,7 +20,7 @@ services:
       - .env.local
     command: ["node", "scripts/mail-import-tick.mjs"]
 
-  # Refreshes the sales copy from the ERP at 05:00 and 13:00 Qatar time (change with SALES_REFRESH_HOURS), then clears the app's cache. Needs MAIL_IMPORT_TOKEN in .env.local.
+  # Refreshes the sales copy from the ERP every 3 hours, Qatar time (change the hours with SALES_REFRESH_HOURS), then clears the app's cache. Needs MAIL_IMPORT_TOKEN in .env.local.
   sales-refresh:
     image: one-transind:latest
     container_name: one-transind-sales-refresh

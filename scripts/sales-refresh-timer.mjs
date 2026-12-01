@@ -1,9 +1,9 @@
 // Runs scripts/refresh-sales.mjs at set hours of the day, Qatar time. Runs as its own container (see docker-compose.yml).
-// Set the hours with SALES_REFRESH_HOURS, for example "5,13" (the default): 05:00 and 13:00.
+// Default: every 3 hours (01:00, 04:00 ... 22:00), matching how often the Oracle sync loads the ERP table. Change with SALES_REFRESH_HOURS, for example "5,13".
 // shortcut: Qatar is fixed at UTC+3 (no daylight saving), so the offset is hard-coded; change it if the timezone ever changes.
 import { spawn } from "node:child_process";
 
-const hours = (process.env.SALES_REFRESH_HOURS ?? "5,13").split(",").map((hour) => Number(hour.trim()));
+const hours = (process.env.SALES_REFRESH_HOURS ?? "1,4,7,10,13,16,19,22").split(",").map((hour) => Number(hour.trim()));
 if (!hours.length || hours.some((hour) => !Number.isInteger(hour) || hour < 0 || hour > 23)) {
   console.error(`SALES_REFRESH_HOURS must be whole hours from 0 to 23, like "5,13". Got: ${process.env.SALES_REFRESH_HOURS}`);
   process.exit(1);
