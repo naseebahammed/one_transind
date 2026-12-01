@@ -54,7 +54,7 @@ if (!token) {
   console.log("Done. MAIL_IMPORT_TOKEN is not set, so the app's cache was not cleared: click 'Warm cache' in /admin/data-status.");
 } else {
   try {
-    const res = await fetch(`http://localhost:${process.env.PORT || 3000}/api/warm-sales`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(300_000) });
+    const res = await fetch(`${process.env.APP_URL ?? `http://localhost:${process.env.PORT || 3000}`}/api/warm-sales`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(300_000) });
     console.log(res.ok ? `Done. App cache cleared and warmed: ${JSON.stringify(await res.json())}` : `Done, but the app answered ${res.status}: click 'Warm cache' in /admin/data-status.`);
   } catch (error) {
     console.log(`Done, but the app could not be reached (${error.message}): click 'Warm cache' in /admin/data-status once it is running.`);

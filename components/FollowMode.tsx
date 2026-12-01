@@ -12,7 +12,7 @@ const PENDING_MILLISECONDS = 2500;
 const LIVE_MILLISECONDS = 250;
 // While live, every 4th check (1 s) is a full one; the others only move the pointer.
 const FULL_EVERY = 4;
-const shortName = (email: string) => email.split("@")[0] || email;
+const shortName = (email: string) => { const name = email.split("@")[0] || email; return name.charAt(0).toUpperCase() + name.slice(1); };
 const here = () => window.location.pathname + window.location.search;
 const readScroll = () => {
   const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
