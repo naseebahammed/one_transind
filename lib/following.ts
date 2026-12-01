@@ -1,6 +1,7 @@
 import { q, q1 } from "@/lib/db";
 import { normalizeEmail } from "@/lib/access";
 import {
+  canFollowOthers,
   cleanPath,
   clearInvite,
   createInvite,
@@ -32,6 +33,8 @@ export type FollowState = {
   following: { leader: string; path: string; online: boolean; blocked: boolean; cursor: { x: number; y: number } | null } | null;
   /** Other people who can be asked to be followed or invited. */
   online: string[];
+  /** False when this person may only be followed, never follow others. */
+  canFollow: boolean;
 };
 
 /** Everything the follow bar needs in one database round trip. */
@@ -65,6 +68,7 @@ export async function followState(me: string, modules: UserModules): Promise<Fol
         }
       : null,
     online: row?.online ?? [],
+    canFollow: canFollowOthers(me),
   };
 }
 
@@ -80,6 +84,7 @@ export async function reportPresence(me: string, path: unknown) {
 /** Asks `to` for permission to follow them. One open request per person: a new one replaces the old. */
 export async function requestFollow(me: string, to: string): Promise<{ error?: string }> {
   const leader = normalizeEmail(to);
+  if (!canFollowOthers(me)) return { error: "You cannot follow other people." };
   if (leader === me) return { error: "You cannot follow yourself." };
   const here = await q1("SELECT 1 AS ok FROM app.user_presence WHERE email = $1 AND seen > now() - interval '" + ONLINE_SECONDS + " seconds'", [leader]);
   if (!here) return { error: "That person is not online." };
@@ -112,7 +117,7 @@ export async function stopFollow(me: string, other: string) {
 
 /** Invites one or more online people to follow `me`. */
 export async function inviteFollowers(me: string, people: string[]): Promise<{ error?: string }> {
-  const targets = [...new Set(people.map(normalizeEmail).filter((p) => p && p !== me))];
+  const targets = [...new Set(people.map(normalizeEmail).filter((p) => p && p !== me && canFollowOthers(p)))];
   if (targets.length === 0) return { error: "Choose at least one person to invite." };
   const [onlineRows, loopRow] = await Promise.all([
     q<{ email: string }>(`SELECT email FROM app.user_presence WHERE email = ANY($1::text[]) AND seen > now() - interval '${ONLINE_SECONDS} seconds'`, [targets]),
@@ -134,6 +139,7 @@ export async function inviteFollowers(me: string, people: string[]): Promise<{ e
 /** Accepts an invitation from `from` so `me` starts following them. */
 export async function acceptInvite(me: string, from: string): Promise<{ error?: string }> {
   const leader = normalizeEmail(from);
+  if (!canFollowOthers(me)) return { error: "You cannot follow other people." };
   if (!hasInvite(leader, me)) return { error: "That invitation is no longer active." };
   const here = await q1(`SELECT 1 AS ok FROM app.user_presence WHERE email = $1 AND seen > now() - interval '${ONLINE_SECONDS} seconds'`, [leader]);
   if (!here) { clearInvite(leader, me); return { error: "That person is not online." }; }

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { fmt, MONTHS, money } from "@/lib/format";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import type { FleetExpenseScope } from "@/lib/fleet-expenses";
@@ -41,9 +42,10 @@ async function Content({ searchParams }: { searchParams: Params }) {
       : availableScopes[0];
 
   const scoped = all.filter((r) => r.scope === scope);
-  const years = [...new Set(scoped.map((r) => r.year))].sort((a, b) => b - a);
+  const currentYear = currentCalendarPeriod().year;
+  const years = [...new Set([...scoped.map((r) => r.year), currentYear])].sort((a, b) => b - a);
   const askedYear = Number(sp.year);
-  const year = years.includes(askedYear) ? askedYear : years[0];
+  const year = years.includes(askedYear) ? askedYear : currentYear;
   const rows = scoped.filter((r) => r.year === year);
 
   const totals = rows.reduce(

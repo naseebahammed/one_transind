@@ -11,6 +11,7 @@ import { keyFor, report, years, loadReports } from "@/lib/reports";
 import { listCompanies } from "@/lib/companies";
 import { SECTOR } from "@/lib/org";
 import { link } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { MonthSelect } from "@/components/MonthSelect";
@@ -211,11 +212,16 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const isAll = !selected;
   const name = isAll ? translate("All companies") : selected?.name ?? translate("Company");
   const key = isAll ? companies.map(keyFor) : selected ? keyFor(selected) : [];
+  const now = currentCalendarPeriod();
   const allYears = years(reports, key);
-  // "all" (or anything unknown) shows every year / every month.
-  const yearChoice = year ?? String(new Date().getFullYear()); // no param = current year; "all" still shows every year
-  const pickedYear = allYears.includes(Number(yearChoice)) ? Number(yearChoice) : undefined;
-  const pickedMonth = Number(m) >= 1 && Number(m) <= 12 ? Number(m) - 1 : undefined;
+  const selectableYears = [...new Set([...allYears, now.year])].sort((a, b) => a - b);
+  // No param = current year / current month; "all" shows every year / every month.
+  const yearChoice = year ?? String(now.year);
+  const pickedYear = yearChoice === "all" ? undefined : selectableYears.includes(Number(yearChoice)) ? Number(yearChoice) : now.year;
+  const rawM = Number(m);
+  const pickedMonth = m === "all" ? undefined : Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM - 1 : now.month;
+  const yearParam = pickedYear === undefined ? "all" : String(pickedYear);
+  const monthParam = pickedMonth === undefined ? "all" : String(pickedMonth + 1);
   const am = (pickedYear ? [pickedYear] : allYears).map((y) => [y, report(reports, y, key)] as const), COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
   // With no month picked, stop at the last month that has any figure (till date) instead of showing empty future months.
   const lastDataMonth = Math.max(0, ...am.flatMap(([, r]) => r.revenue.map((v, i) => (v || r.totalCost[i] ? i : 0))));
@@ -227,9 +233,9 @@ async function Content({ searchParams }: { searchParams: Params }) {
   return (
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
-        <CompanySelect companies={companies} value={selected?.id ?? "all"} base={link("/finance", { year, m })} allLabel={translate("All companies")} />
-        <YearSelect years={[...new Set([...allYears, new Date().getFullYear()])].sort()} value={pickedYear ?? "all"} base={link("/finance", { company, m })} allLabel={translate("All years")} />
-        <MonthSelect value={pickedMonth ?? "all"} max={11} names={MONTH_NAMES} year={pickedYear} base={link("/finance", { company, year })} allLabel={translate("All months")} />
+        <CompanySelect companies={companies} value={selected?.id ?? "all"} base={link("/finance", { year: yearParam, m: monthParam })} allLabel={translate("All companies")} />
+        <YearSelect years={selectableYears} value={pickedYear ?? "all"} base={link("/finance", { company, m: monthParam })} allLabel={translate("All years")} />
+        <MonthSelect value={pickedMonth ?? "all"} max={11} names={MONTH_NAMES} partial={pickedYear === now.year ? now.month : undefined} year={pickedYear} base={link("/finance", { company, year: yearParam })} allLabel={translate("All months")} />
         <Link href="/finance/payables" className="btn" style={{ marginInlineStart: "auto", textDecoration: "none" }}>{translate("Payables →")}</Link>
         <Link href="/finance/banks" className="btn" style={{ textDecoration: "none" }}>{translate("Bank position →")}</Link>
         <Link href="/finance/pnl" className="btn primary" style={{ textDecoration: "none" }}>{translate("Monthly P&L by company →")}</Link>

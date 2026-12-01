@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { fmt, MONTHS, money } from "@/lib/format";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { listPosMonths, type PosMonth } from "@/lib/pos-reports-records";
@@ -27,10 +28,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
   await requireUser("retail");
   const translate = translator(await getLanguage());
   const all = await listPosMonths();
-  const years = [...new Set(all.map((r) => Number(r.period.slice(0, 4))))].sort((a, b) => b - a);
+  if (!all.length) return <p className="empty">No POS reports uploaded yet. Upload them under Admin, Company finance.</p>;
+  const currentYear = currentCalendarPeriod().year;
+  const years = [...new Set([...all.map((r) => Number(r.period.slice(0, 4))), currentYear])].sort((a, b) => b - a);
   const asked = Number((await searchParams).year);
-  const year = years.includes(asked) ? asked : years[0];
-  if (year === undefined) return <p className="empty">No POS reports uploaded yet. Upload them under Admin, Company finance.</p>;
+  const year = years.includes(asked) ? asked : currentYear;
   const rows = all.filter((r) => Number(r.period.slice(0, 4)) === year);
   const entities = [...new Set(rows.map((r) => r.entity))];
 

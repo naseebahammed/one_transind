@@ -151,7 +151,7 @@ export function FollowMode() {
   }, [picking]);
 
   if (!state) return null;
-  const { incoming, followers, requested, invitedBy, invited, following, online } = state;
+  const { incoming, followers, requested, invitedBy, invited, following, online, canFollow } = state;
   live.current = Boolean(following) || followers.length > 0;
   pendingRef.current = Boolean(picking) || Boolean(requested) || incoming.length > 0 || invitedBy.length > 0 || invited.length > 0;
   followingRef.current = following;
@@ -225,7 +225,7 @@ export function FollowMode() {
   const popover: React.CSSProperties = slot ? { ...POPOVER, position: "static", minWidth: 0, maxWidth: "none", width: "100%" } : POPOVER;
   const controls = !following && (
         <div ref={navRef} style={{ position: "relative", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          {!requested && (
+          {canFollow && !requested && (
             <button type="button" className="btn" onClick={() => setPicking((open) => (open === "follow" ? null : "follow"))} aria-expanded={picking === "follow"}>
               {picking === "follow" ? "Close" : `Follow someone${online.length ? ` · ${online.length} online` : ""}`}
             </button>
@@ -234,7 +234,7 @@ export function FollowMode() {
             {picking === "invite" ? "Close" : `Invite followers${invitable.length ? ` · ${invitable.length}` : ""}`}
           </button>
 
-          {picking === "follow" && !requested && (
+          {picking === "follow" && canFollow && !requested && (
             <div style={popover}>
               {online.length === 0 ? <span>No one else is online.</span> : (
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

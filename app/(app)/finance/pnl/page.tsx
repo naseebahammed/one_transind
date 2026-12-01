@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { fmt, MONTHS, sum } from "@/lib/format";
 import { roundMoney } from "@/lib/money";
 import { link } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { keyFor, loadReports, plRows, report, years, type ReportRow } from "@/lib/reports";
@@ -32,8 +33,10 @@ async function Content({ searchParams }: { searchParams: Params }) {
   // No (or unknown) choice means all companies.
   const selected = companies.find((c) => String(c.id) === company);
   if (!companies.length) return <p className="empty">No P&amp;L has been loaded for any company yet.</p>;
-  const name = selected?.name ?? translate("All companies"), key = selected ? keyFor(selected) : companies.map(keyFor), ys = years(reports, key);
-  const picked = ys.includes(Number(year)) ? Number(year) : ys.at(-1)!;
+  const currentYear = currentCalendarPeriod().year;
+  const name = selected?.name ?? translate("All companies"), key = selected ? keyFor(selected) : companies.map(keyFor);
+  const ys = [...new Set([...years(reports, key), currentYear])].sort((a, b) => a - b);
+  const picked = ys.includes(Number(year)) ? Number(year) : currentYear;
   const rows = plRows(reports, picked, key), summary = report(reports, picked, key);
   const groups = new Map<string, ReportRow[]>();
   for (const r of rows) groups.set(r.main, [...(groups.get(r.main) ?? []), r]);

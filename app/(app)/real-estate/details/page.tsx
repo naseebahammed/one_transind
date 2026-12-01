@@ -5,6 +5,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { fmt, MONTHS, sum } from "@/lib/format";
 import { link } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { AL_MANZIL_NAME, dailyYears, keyFor, occupancy, report, revenueLines, years, loadReports } from "@/lib/reports";
@@ -33,8 +34,10 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const selected = all ? undefined : companies.find((c) => String(c.id) === company) ?? companies.find((c) => c.name.trim().toLowerCase() === AL_MANZIL_NAME) ?? companies[0];
   const companyParam = all ? "all" : selected && String(selected.id);
   const key = all ? companies.map(keyFor) : selected && keyFor(selected);
-  const ys = key ? (stay ? dailyYears(reports, key) : years(reports, key)) : [];
-  const pick = year && ys.includes(+year) ? +year : 2026;
+  const currentYear = currentCalendarPeriod().year;
+  const dataYears = key ? (stay ? dailyYears(reports, key) : years(reports, key)) : [];
+  const ys = dataYears.length ? [...new Set([...dataYears, currentYear])].sort((a, b) => a - b) : [];
+  const pick = year && ys.includes(+year) ? +year : currentYear;
   const idx = ys.includes(pick) ? ys.indexOf(pick) : ys.length - 1;
   const toolbar = (
     <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

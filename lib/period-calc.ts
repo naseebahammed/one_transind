@@ -8,3 +8,15 @@ export function periodOf(maxDate: string | null | undefined) {
   const ym = (d: Date) => d.toISOString().slice(0, 7);
   return { p, prev, year: p.getUTCFullYear(), month: p.getUTCMonth(), day: last.getUTCDate(), cur: ym(p), before: ym(prev) };
 }
+
+/** Current calendar year, 0-based month (0–11), and day in Qatar time (`Asia/Qatar`), used as the default filter period across pages. */
+export function currentCalendarPeriod(now: Date = new Date()): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Qatar",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: part("year"), month: part("month") - 1, day: part("day") };
+}

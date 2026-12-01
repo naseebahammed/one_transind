@@ -14,6 +14,7 @@ import { getManagerTracking } from "@/lib/manager-tracking";
 import { computeTargetAttainment, listSalesSectorIndicators, resolveSectorIndicators } from "@/lib/sales-targets";
 import { fmt, MONTHS, MONTH_NAMES, money, pct, sum } from "@/lib/format";
 import { link, parsePath } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { SECTOR } from "@/lib/org";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
@@ -237,13 +238,15 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const sectorCodes = sector ? sectors.map((d) => d.key) : [];
   if (sector && !sectors.length) return <p className="empty">No departments are assigned to this sector yet. Assign them in Admin → Sales sectors.</p>; // else the empty list would mean "all"
 
-  const yearList = [o.year - 2, o.year - 1, o.year];
-  const year = yearList.find((y) => String(y) === rawYear) ?? o.year;
+  const now = currentCalendarPeriod();
+  const topYear = Math.max(now.year, o.year);
+  const yearList = [topYear - 2, topYear - 1, topYear];
+  const year = yearList.find((y) => String(y) === rawYear) ?? now.year;
   const years = [year - 2, year - 1, year];
-  const maxMonth = year === o.year ? o.month : 11; // the latest month with data in the chosen year
+  const maxMonth = year === now.year ? now.month : 11; // months up to the current calendar month in the current year
   const rawM = Number(m);
   const allMonths = m === "all";
-  // The period is the months `from`..`month` of the chosen year: one month or the whole year (to the latest month). `month` is its last month, where year-to-date stops.
+  // The period is the months `from`..`month` of the chosen year: one month or the whole year (to the current month). `month` is its last month, where year-to-date stops.
   const month = allMonths ? maxMonth : Math.min(maxMonth, Math.max(0, m && Number.isInteger(rawM) && rawM >= 1 ? rawM - 1 : maxMonth));
   const from = allMonths ? 0 : month;
   const pick: MonthPick = allMonths ? "all" : month;
@@ -291,7 +294,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const drillLevels = (groupSector && groupSector !== SECTOR.trading ? ["Sectors", "Companies"] : ["Sectors", "Departments", "Brands", "Products"]).map((level) => translate(level));
 
   const groupAt = (y: number, i: number) => sum(groupLines.map((l) => sectorAt(l.key)(y, i)));
-  const val = (y: number, i: number) => (y === o.year && i > o.month ? null : showGroup ? groupAt(y, i) : otherSector ? sectorAt(groupSector)(y, i) : erpAt(y, i));
+  const val = (y: number, i: number) => (y === now.year && i > now.month ? null : showGroup ? groupAt(y, i) : otherSector ? sectorAt(groupSector)(y, i) : erpAt(y, i));
   const series = years.map((y) => Array.from({ length: 12 }, (_, i) => { const v = val(y, i); return v == null ? null : M(v); }));
   const [g24, g25, g26] = series.map((s) => s.map((v) => v ?? 0));
   const ytd = sum(g26.slice(0, month + 1)), ytdL = sum(g25.slice(0, month + 1));
@@ -309,15 +312,15 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const attainment = computeTargetAttainment(cur * 1e6, targetMonthQar);
 
   const insightContext: InsightContext = { mn, years, ytd, ytdL, g25 };
-  const showTracking = !dept && !sector && !otherSector && year === o.year;
-  const showIndicators = year === o.year && !otherSector && Boolean(dept || !sector);
-  const currentMonthLabel = `${MONTHS[o.month]} ${o.year}`;
+  const showTracking = !dept && !sector && !otherSector && (year === now.year || year === o.year);
+  const showIndicators = (year === now.year || year === o.year) && !otherSector && Boolean(dept || !sector);
+  const currentMonthLabel = `${MONTHS[month]} ${year}`;
 
   return (
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <YearSelect years={yearList} value={year} base={link("/sales", { m: mParam, p: urlPath.join("|"), s: sector })} />
-        <MonthSelect value={allMonths ? "all" : month} allLabel="All months" max={maxMonth} names={MONTH_NAMES} partial={year === o.year ? o.month : undefined} base={link("/sales", { year: view.year, p: urlPath.join("|"), s: sector })} />
+        <MonthSelect value={allMonths ? "all" : month} allLabel="All months" max={maxMonth} names={MONTH_NAMES} partial={year === now.year ? now.month : undefined} base={link("/sales", { year: view.year, p: urlPath.join("|"), s: sector })} />
         <div className="tabs">
           <Link href={link("/sales", { ...view, s: sector })} aria-pressed={groupMode ? !groupSector : !dept}>{translate("All")}</Link>
           {groupMode

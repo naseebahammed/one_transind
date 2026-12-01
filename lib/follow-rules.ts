@@ -10,6 +10,12 @@ export function cleanPath(value: unknown): string | null {
   return value;
 }
 
+// shortcut: a fixed list in code, move it to the accounts table if more people need it.
+const LEADERS_ONLY = ["naseeb@transindgroup.com"];
+
+/** False for people who may only be followed (and invite others), never follow someone else. */
+export const canFollowOthers = (email: string) => !LEADERS_ONLY.includes(email.toLowerCase());
+
 /** The top-level page area of an address ("/sales?month=3" is "sales"); "" for the home page. */
 export const pageArea = (path: string) => path.split(/[/?#]/)[1] ?? "";
 

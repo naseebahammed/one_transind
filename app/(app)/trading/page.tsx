@@ -13,6 +13,7 @@ import { getLanguage } from "@/lib/language";
 import { SECTOR } from "@/lib/org";
 import { listSalesDepartmentTargets } from "@/lib/sales-targets";
 import { getPeriod } from "@/lib/period";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { salesTable } from "@/lib/server-config";
 import { Drill } from "@/components/Drill";
 import { MonthSelect } from "@/components/MonthSelect";
@@ -46,8 +47,14 @@ async function MtdTargetKpi({ year, month, deptPromise, mn, language }: { year: 
   const target = sum((await listSalesDepartmentTargets(year)).filter((t) => t.code === SECTOR.trading && t.month === month).map((t) => t.target));
   const sales = sum((await deptPromise).rows.map((r) => r.value));
   const period = await getPeriod(salesTable());
+  const now = currentCalendarPeriod();
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const elapsed = period.year === year && period.month === month ? period.day : daysInMonth; // a finished month counts in full
+  const elapsed =
+    period.year === year && period.month === month
+      ? period.day
+      : now.year === year && now.month === month
+        ? now.day
+        : daysInMonth; // a finished month counts in full
   const proRated = target * elapsed / daysInMonth;
   return <Kpi label={`${translate("MTD target achieved")} ${mn}`} value={target ? `${fmt(sales / proRated * 100, 1)}%` : "–"} delta={target ? `${translate("MTD target")}: ${fmt(proRated)} (${elapsed}/${daysInMonth} ${translate("days")})` : translate("Not set")} up />;
 }
@@ -198,11 +205,12 @@ async function Content({ searchParams }: { searchParams: Params }) {
     getMonthly([], true),
   ]);
   const translate = translator(language);
+  const now = currentCalendarPeriod();
   const rawM = Number(m);
   const allMonths = m === "all";
-  const month = allMonths ? "all" as const : Math.min(11, Math.max(0, m && Number.isInteger(rawM) && rawM >= 1 ? rawM - 1 : o.month));
-  const years = [...new Set([o.year, ...monthly.map((r) => r.year)])].sort((a, b) => b - a);
-  const year = years.includes(Number(rawYear)) ? Number(rawYear) : o.year;
+  const month = allMonths ? "all" as const : Math.min(11, Math.max(0, m && Number.isInteger(rawM) && rawM >= 1 ? rawM - 1 : now.month));
+  const years = [...new Set([now.year, o.year, ...monthly.map((r) => r.year)])].sort((a, b) => b - a);
+  const year = years.includes(Number(rawYear)) ? Number(rawYear) : now.year;
   const pp = parsePath(p), cp = parsePath(c);
 
   // Kick off all heavy ERP queries immediately so each KPI and panel streams in independently.
@@ -223,7 +231,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <h2 style={{ marginInlineEnd: "auto" }}>{translate("Trading sales (actual)")} · {mn}</h2>
-        <MonthSelect value={month} allLabel={translate("All months")} max={11} names={MONTH_NAMES} partial={year === o.year ? o.month : undefined} year={year} base={link("/trading", { year: String(year) })} />
+        <MonthSelect value={month} allLabel={translate("All months")} max={11} names={MONTH_NAMES} partial={year === now.year ? now.month : undefined} year={year} base={link("/trading", { year: String(year) })} />
         <YearSelect years={years} value={year} base={link("/trading", { m: monthParam })} />
         <span className="live"><i></i>{translate("Actual")}</span>
         <form action="/trading"><input type="hidden" name="m" value={monthParam} /><input type="hidden" name="year" value={year} />{p && <input type="hidden" name="p" value={p} />}{c && <input type="hidden" name="c" value={c} />}{all && <input type="hidden" name="all" value={all} />}<input className="search" name="q" type="search" defaultValue={q ?? ""} placeholder={translate("Search brand, product or customer")} aria-label={translate("Search")} /></form>

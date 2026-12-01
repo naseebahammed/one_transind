@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { fmt, money } from "@/lib/format";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { listSettlements } from "@/lib/settlement-records";
@@ -24,10 +25,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
   await requireUser("hr");
   const translate = translator(await getLanguage());
   const rows = await listSettlements();
-  const years = [...new Set(rows.map((s) => Number(s.uploadDate.slice(0, 4))))].sort((a, b) => b - a);
+  if (!rows.length) return <p className="empty">No settlements uploaded yet. Upload the file under Admin, Staff lists.</p>;
+  const currentYear = currentCalendarPeriod().year;
+  const years = [...new Set([...rows.map((s) => Number(s.uploadDate.slice(0, 4))), currentYear])].sort((a, b) => b - a);
   const asked = Number((await searchParams).year);
-  const year = years.includes(asked) ? asked : years[0];
-  if (year === undefined) return <p className="empty">No settlements uploaded yet. Upload the file under Admin, Staff lists.</p>;
+  const year = years.includes(asked) ? asked : currentYear;
   const s = summarizeSettlements(rows, year);
 
   return (

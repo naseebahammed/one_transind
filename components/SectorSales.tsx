@@ -6,6 +6,7 @@ import { keyFor, plRows, report, years, loadReports, type Reports } from "@/lib/
 import { listCompanies } from "@/lib/companies";
 import { fmt, money, MONTHS, pct, sum } from "@/lib/format";
 import { link } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { CompareChart } from "@/components/charts";
@@ -34,11 +35,13 @@ async function Content({ searchParams, sector, path, title, kind = "sales" }: Pr
   const [reports, { year, company }, allCompanies] = await Promise.all([loadReports(), searchParams, listCompanies("", sector)]);
   const cos = allCompanies.filter((c) => c.active && !c.hidden && years(reports, keyFor(c), kind).length);
   const all = cos.map(keyFor);
-  const ys = years(reports, all, kind);
-  if (!ys.length) return <p className="empty">No {noun.toLowerCase()} entered for any {title} company yet.</p>;
+  const dataYears = years(reports, all, kind);
+  if (!dataYears.length) return <p className="empty">No {noun.toLowerCase()} entered for any {title} company yet.</p>;
+  const currentYear = currentCalendarPeriod().year;
+  const ys = [...new Set([...dataYears, currentYear])].sort((a, b) => a - b);
   const sel = cos.find((c) => String(c.id) === company); // undefined = all companies
   const keys = sel ? keyFor(sel) : all;
-  const cur = year && ys.includes(+year) ? +year : ys[ys.length - 1];
+  const cur = year && ys.includes(+year) ? +year : currentYear;
   const grand = sales(reports, cur, all);
   const total = sel ? sales(reports, cur, keys) : grand;
   // Compare against the same months last year: the current year is usually only partly loaded.

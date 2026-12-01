@@ -5,6 +5,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { fmt, MONTHS, sum } from "@/lib/format";
 import { link } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { keyFor, report, years, loadReports } from "@/lib/reports";
@@ -48,7 +49,9 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const translate = translator(await getLanguage());
   const [reports, { year }, companies, types] = await Promise.all([loadReports(), searchParams, listCompanies("", SECTOR.realEstate), listPropertyTypes()]);
   const withData = companies.filter((c) => c.active && !c.hidden && years(reports, keyFor(c)).length);
-  const ys = [...new Set(withData.flatMap((c) => years(reports, keyFor(c))))].sort();
+  const currentYear = currentCalendarPeriod().year;
+  const dataYears = [...new Set(withData.flatMap((c) => years(reports, keyFor(c))))].sort((a, b) => a - b);
+  const ys = dataYears.length ? [...new Set([...dataYears, currentYear])].sort((a, b) => a - b) : [];
   const tabs = (
     <nav className="tabs seg" aria-label="Real estate views">
       <Link href="/real-estate/overview" aria-pressed>{translate("Overview")}</Link>
@@ -56,7 +59,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
     </nav>
   );
   if (!ys.length) return <div className="reo"><div className="reo-bar">{tabs}</div><p className="empty">No P&amp;L data uploaded for any real-estate company yet.</p></div>;
-  const cur = year && ys.includes(+year) ? +year : ys[ys.length - 1];
+  const cur = year && ys.includes(+year) ? +year : currentYear;
   const names = new Map(types);
   const prevYear = cur - 1;
   // Per company: a company missing this year's P&L, or uploading revenue only, must not skew totals, margins or the year-on-year change.

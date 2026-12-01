@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { listBranchesForCompanies } from "@/lib/branches";
 import { listCompanies } from "@/lib/companies";
-import { latestReceiptMonthForCompanies, listBranchesReceiptsPeriods, listCogsPeriods } from "@/lib/company-figures";
+import { listBranchesReceiptsPeriods, listCogsPeriods } from "@/lib/company-figures";
 import { fmt, MONTHS, MONTH_NAMES, pct, sum } from "@/lib/format";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { SECTOR } from "@/lib/org";
 import { branchSummary, deliveryAppTotals, receiptTable } from "@/lib/receipts";
 import { link } from "@/lib/url";
@@ -42,12 +43,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const shown = all ? companies : [company];
   const branches = all ? allBranches : branchLists[pick];
   const chosenBranch = branches.find((b) => String(b.id) === rawBranch);
-  const latest = await latestReceiptMonthForCompanies(shown.map((c) => c.id));
-  const now = new Date(), thisYear = now.getFullYear();
+  const now = currentCalendarPeriod(), thisYear = now.year;
   const years = [thisYear - 2, thisYear - 1, thisYear];
-  const year = years.includes(Number(rawYear)) ? Number(rawYear) : (latest?.year ?? thisYear);
+  const year = years.includes(Number(rawYear)) ? Number(rawYear) : thisYear;
   const rawM = Number(m);
-  const month = m && Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM - 1 : latest && latest.year === year ? latest.month : latest ? 11 : now.getMonth();
+  const month = m && Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM - 1 : now.month;
   const active = branches.filter((b) => b.active && (!chosenBranch || b.id === chosenBranch.id));
   // Cost of goods rows without a branch belong to the whole company, so they drop out once one branch is chosen.
   // Month "all" covers the whole year: every figure below is added up over these months.
@@ -119,12 +119,12 @@ async function Content({ searchParams }: { searchParams: Params }) {
   // Shaded last-year bars only make sense when last year's daily books cover at least as many branches as this year's.
   const showLastYearBars = !allMonths && hasData && before.filter((b) => b.summary.days > 0).length >= withSales.length;
   // In the current month, hide days after today to avoid a long empty list.
-  const lastDay = year === thisYear && month === now.getMonth() ? now.getDate() : 31;
+  const lastDay = year === thisYear && month === now.month ? now.day : 31;
 
   return (
     <>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <MonthSelect value={allMonths ? "all" : month} allLabel={translate("All months")} max={year === thisYear ? now.getMonth() : 11} names={MONTH_NAMES} partial={year === thisYear ? now.getMonth() : undefined} year={year} base={link("/restaurants", { year: String(year), company: rawCompany, branch: rawBranch })} />
+        <MonthSelect value={allMonths ? "all" : month} allLabel={translate("All months")} max={year === thisYear ? now.month : 11} names={MONTH_NAMES} partial={year === thisYear ? now.month : undefined} year={year} base={link("/restaurants", { year: String(year), company: rawCompany, branch: rawBranch })} />
         <YearSelect years={years} value={year} base={link("/restaurants", { m: monthParam, company: rawCompany, branch: rawBranch })} />
         <CompanySelect companies={companies.map((c) => ({ id: c.id, name: c.name }))} value={all ? "all" : company.id} allLabel={translate("All companies")} base={link("/restaurants", { year: rawYear, m })} />
         <CompanySelect param="branch" label={translate("Branch")} companies={branches.map((b) => ({ id: b.id, name: b.name }))} value={chosenBranch?.id ?? "all"} allLabel={translate("All branches")} base={link("/restaurants", { year: rawYear, m, company: rawCompany })} />

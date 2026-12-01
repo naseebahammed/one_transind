@@ -183,9 +183,13 @@ export async function getCustomers(pickYear?: number, pickMonth?: number) {
   cacheLife("days");
   const [table, latest] = await Promise.all([customerSalesSource(), getPeriod(salesTable())]);
   let { year, month, day } = latest;
-  // Another month (never later than the latest data) is shown whole, not cut at the latest data day.
-  if (pickYear !== undefined && pickMonth !== undefined && (pickYear !== year || pickMonth !== month) && pickYear * 12 + pickMonth < year * 12 + month) {
-    year = pickYear; month = pickMonth; day = 31;
+  // Another month (past, or current calendar month before data arrives) is shown whole, not cut at the latest data day.
+  const targetYear = pickYear ?? year;
+  const targetMonth = pickMonth ?? month;
+  if (targetYear !== year || targetMonth !== month) {
+    year = targetYear;
+    month = targetMonth;
+    day = 31;
   }
   const monthKey = (y: number, m: number) => `${y + Math.floor(m / 12)}-${String((m % 12 + 12) % 12 + 1).padStart(2, "0")}`;
   const cur = monthKey(year, month), before = monthKey(year, month - 1);

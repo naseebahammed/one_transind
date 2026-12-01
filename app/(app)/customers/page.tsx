@@ -4,6 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { getCustomers } from "@/lib/data";
 import { link } from "@/lib/url";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { getOutstandingByCustomer, getReceivables } from "@/lib/receivables";
@@ -94,17 +95,28 @@ async function Content({ searchParams }: { searchParams: Promise<{ c?: string; a
     searchParams,
   ]);
   const translate = translator(language);
+  const now = currentCalendarPeriod();
   const pickMonth = Number(m), pickYear = Number(rawYear);
-  const d = await getCustomers(Number.isInteger(pickYear) && pickYear > 0 ? pickYear : undefined, Number.isInteger(pickMonth) && pickMonth >= 1 && pickMonth <= 12 ? pickMonth - 1 : undefined);
+  const targetYear = Number.isInteger(pickYear) && pickYear > 0 ? pickYear : now.year;
+  const targetMonth = Number.isInteger(pickMonth) && pickMonth >= 1 && pickMonth <= 12 ? pickMonth - 1 : now.month;
+  const d = await getCustomers(targetYear, targetMonth);
   // Keep the chosen month and year in every link on this page.
   const href = (params: Record<string, string | undefined>) => link("/customers", { m, year: rawYear, g, ...params });
-  const years = [d.latest.year - 2, d.latest.year - 1, d.latest.year];
+  const topYear = Math.max(now.year, d.latest.year);
+  const years = [topYear - 2, topYear - 1, topYear];
   // Groups come from the customers loaded here (top 60 by YTD sales).
   const groups = [...new Set(d.customers.map((x) => x.group).filter(Boolean))].sort();
   const group = groups.includes(g ?? "") ? g : undefined;
   const list = group ? d.customers.filter((x) => x.group === group) : d.customers;
   const c = list.find((x) => x.id === id) ?? list[0];
-  if (!c) return <p className="empty">No customers.</p>;
+  const filters = (
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <MonthSelect value={d.month} max={d.year === now.year ? now.month : 11} names={MONTH_NAMES} partial={d.year === now.year ? now.month : undefined} year={d.year} base={link("/customers", { year: String(d.year), c: id, all, g: group })} />
+      <YearSelect years={years} value={d.year} base={link("/customers", { m: String(d.month + 1), c: id, all, g: group })} />
+      <CompanySelect label={translate("Customer group")} param="g" companies={groups.map((x) => ({ id: x, name: x }))} value={group ?? "all"} allLabel={translate("All groups")} base={link("/customers", { m: String(d.month + 1), year: String(d.year) })} />
+    </div>
+  );
+  if (!c) return <div style={{ display: "grid", gap: 16 }}>{filters}<p className="empty">No customers.</p></div>;
   // Kick off live ERP receivables queries in parallel and stream their panels independently.
   const arPromise = getReceivables(c.id);
   const owingPromise = getOutstandingByCustomer(50, group);
@@ -113,11 +125,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ c?: string; a
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <MonthSelect value={d.month} max={d.year === d.latest.year ? d.latest.month : 11} names={MONTH_NAMES} partial={d.year === d.latest.year ? d.latest.month : undefined} year={d.year} base={link("/customers", { year: String(d.year), c: id, all, g: group })} />
-        <YearSelect years={years} value={d.year} base={link("/customers", { m: String(d.month + 1), c: id, all, g: group })} />
-        <CompanySelect label={translate("Customer group")} param="g" companies={groups.map((x) => ({ id: x, name: x }))} value={group ?? "all"} allLabel={translate("All groups")} base={link("/customers", { m: String(d.month + 1), year: String(d.year) })} />
-      </div>
+      {filters}
       <div className="split" style={{ alignItems: "start" }}>
         <div style={{ display: "grid", gap: 16, alignContent: "start", minWidth: 0 }}>
           <Panel title={translate("Customers")} src={`${translate("Top")} ${list.length} / ${fmt(d.customerCount)} ${translate("by YTD sales")}`}>
