@@ -9,9 +9,9 @@ import { sum } from "@/lib/format";
 
 const MAX_Q = 1000;
 
-/** The assistant only sees data from modules the person may open: sales figures need Sales or the dashboard, customers need Customers, real estate needs Real Estate. */
+/** The assistant only sees data from modules the person may open: sales figures need Sales, Trading, or the dashboard, customers need Customers, real estate needs Real Estate. */
 const allowedParts = (modules: UserModules) => ({
-  sales: canOpen(modules, "sales") || canOpen(modules, "dashboard"),
+  sales: canOpen(modules, "sales") || canOpen(modules, "dashboard") || canOpen(modules, "trading"),
   customers: canOpen(modules, "customers"),
   realEstate: canOpen(modules, "real-estate"),
 });
