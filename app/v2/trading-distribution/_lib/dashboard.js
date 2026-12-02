@@ -12,7 +12,7 @@ const OPN={DTS:'DTS – Van sales',OT:'OT – Modern trade'},CHN={MT:'MT – Mod
 const opL=i=>OPN[D.dims.op[i]]||D.dims.op[i],chL=i=>CHN[D.dims.ch[i]]||D.dims.ch[i];
 const PAL=['#2f5fd0','#12a594','#e19a1a','#d64545','#8e5bd0','#3a9ad9','#7a8a99','#c2569b','#5aa02c','#b5651d'];
 const YC={2024:'#7a8a99',2025:'#2f5fd0',2026:'#12a594'};const ycol=y=>YC[y]||PAL[y%10];
-let S={from:0,to:nM-1,op:-1,ch:-1,st:-1,it:-1,brand:-1,tab:'overview',years:new Set(YRS),yMode:'bar',retYear:YRS[YRS.length-1],retMetric:'v',alMode:'item'};
+let S={from:0,to:nM-1,op:-1,ch:-1,st:-1,it:-1,brand:-1,tab:'overview',years:new Set([YRS[YRS.length-1]]),yMode:'bar',retYear:YRS[YRS.length-1],retMetric:'v',alMode:'item'};
 const fm=x=>Number.isFinite(x)?Math.round(x).toLocaleString('en-US'):'–';
 const fk=x=>{const a=Math.abs(x);return a>=1e6?(x/1e6).toFixed(2)+'M':a>=1e3?(x/1e3).toFixed(0)+'K':Math.round(x)+''};
 const pc=x=>Number.isFinite(x)?(x*100).toFixed(1)+'%':'–';
@@ -69,13 +69,18 @@ const sec=id=>byId('s-'+id);
 // ---------- bar / nav ----------
 const TABS=[['overview','Overview'],['brand','Brand'],['item','Item'],['cust','Customer'],['sman','Salesman'],['ret','Sales Returns'],['alert','Return Alerts'],['|'],['dts','DTS Salesman'],['|'],['budget','Budget vs Actual'],['oi','Other Income'],['rebate','Rebates'],['|'],['stock','Stock Ageing'],['stockpos','Stock Position'],['|'],['ar','AR Ageing'],['|'],['ttd','TTD Delivery Trucks'],['fleet','Fleet Overview – All Companies'],['|'],['supplier','Supplier Payables']];
 const SALES_TABS=new Set(['overview','brand','item','cust','sman','ret','alert','dts']);
-function buildBar(){const o=(arr,fn)=>arr.map((v,i)=>`<option value="${i}">${esc(fn?fn(i):v)}</option>`).join('');const mo=MO.map((m,i)=>`<option value="${i}">${lab(i)}</option>`).join('');
- byId('bar').innerHTML=`<label>From<select id="f_from">${mo}</select></label><label>To<select id="f_to">${mo}</select></label>
+function buildBar(){const o=(arr,fn)=>arr.map((v,i)=>`<option value="${i}">${esc(fn?fn(i):v)}</option>`).join('');
+ const ym=k=>`<label>${k=='from'?'From':'To'}<span class="ym"><select id="f_${k}_y">${YRS.map(y=>`<option>${y}</option>`).join('')}</select><select id="f_${k}_m">${MN.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></span></label>`;
+ byId('bar').innerHTML=`${ym('from')}${ym('to')}
  <label>OP type<select id="f_op"><option value="-1">All</option>${o(D.dims.op,opL)}</select></label><label>Channel<select id="f_ch"><option value="-1">All</option>${o(D.dims.ch,chL)}</select></label>
  <label>Sale type<select id="f_st"><option value="-1">All</option>${o(D.dims.st)}</select></label><label>Item type<select id="f_it"><option value="-1">All</option>${o(D.dims.it)}</select></label>
  <label>Brand<select id="f_brand"><option value="-1">All</option>${o(D.dims.brand)}</select></label><button class="b" id="f_reset">Reset</button>`;
- const sync=()=>{byId('f_from').value=S.from;byId('f_to').value=S.to;for(const k of['op','ch','st','it','brand'])byId('f_'+k).value=S[k]};sync();
- for(const k of['from','to','op','ch','st','it','brand'])byId('f_'+k).onchange=e=>{S[k]=+e.target.value;if(S.from>S.to){if(k=='from')S.to=S.from;else S.from=S.to}sync();render()};
+ // A year + month with no data (e.g. Jan of the first year's prior year) snaps to the nearest end of the data.
+ const monthOf=k=>{const key=byId(`f_${k}_y`).value+'-'+String(+byId(`f_${k}_m`).value+1).padStart(2,'0'),i=MO.indexOf(key);return i>=0?i:key<MO[0]?0:nM-1};
+ const sync=()=>{for(const k of['from','to']){byId(`f_${k}_y`).value=yr(S[k]);byId(`f_${k}_m`).value=mon(S[k])}for(const k of['op','ch','st','it','brand'])byId('f_'+k).value=S[k]};sync();
+ for(const k of['from','to','op','ch','st','it','brand']){const change=e=>{S[k]=k=='from'||k=='to'?monthOf(k):+e.target.value;
+  if(S.from>S.to){if(k=='from')S.to=S.from;else S.from=S.to}sync();render()};
+  if(k=='from'||k=='to')for(const p of['y','m'])byId(`f_${k}_${p}`).onchange=change;else byId('f_'+k).onchange=change}
  byId('f_reset').onclick=()=>{Object.assign(S,{from:0,to:nM-1,op:-1,ch:-1,st:-1,it:-1,brand:-1});sync();render()}}
 function buildNav(){byId('nav').innerHTML=TABS.map(t=>t[0]=='|'?'<span class="sep"></span>':`<button data-t="${t[0]}" class="${S.tab==t[0]?'on':''}">${t[1]}</button>`).join('');
  byId('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;buildNav();render()})}

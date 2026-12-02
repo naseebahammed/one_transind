@@ -1,0 +1,272 @@
+"use client";
+
+import { useMemo } from "react";
+import { CHANNEL_LABELS, MONTH_NAMES, OP_LABELS, monthIndexOfMonth, yearOfMonth } from "../_lib/format";
+import type { GlobalFilters, SalesData } from "../_lib/types";
+
+interface FilterBarProps {
+  sales: SalesData;
+  filters: GlobalFilters;
+  onChange: (next: GlobalFilters) => void;
+  onReset: () => void;
+}
+
+interface DatePreset {
+  id: string;
+  label: string;
+  from: number;
+  to: number;
+}
+
+export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps) {
+  const years = useMemo(() => sales.years.map(Number), [sales.years]);
+  const months = sales.months;
+  const nM = months.length;
+
+  const presets = useMemo<DatePreset[]>(() => {
+    if (nM === 0) return [];
+    const list: DatePreset[] = [{ id: "all", label: "All period", from: 0, to: nM - 1 }];
+    const latestYear = years[years.length - 1];
+    const ytdFrom = months.findIndex((m) => m.startsWith(`${latestYear}-`));
+    if (ytdFrom >= 0) {
+      list.push({ id: `ytd-${latestYear}`, label: `${latestYear} YTD`, from: ytdFrom, to: nM - 1 });
+    }
+    if (nM >= 12) {
+      list.push({ id: "last-12", label: "Last 12M", from: nM - 12, to: nM - 1 });
+    }
+    if (nM >= 3) {
+      list.push({ id: "last-3", label: "Last 3M", from: nM - 3, to: nM - 1 });
+    }
+    for (let i = years.length - 2; i >= 0; i--) {
+      const y = years[i];
+      const f = months.findIndex((m) => m.startsWith(`${y}-`));
+      let t = -1;
+      for (let j = nM - 1; j >= 0; j--) {
+        if (months[j].startsWith(`${y}-`)) {
+          t = j;
+          break;
+        }
+      }
+      if (f >= 0 && t >= f) {
+        list.push({ id: `yr-${y}`, label: String(y), from: f, to: t });
+      }
+    }
+    return list;
+  }, [months, nM, years]);
+
+  function resolveMonthIndex(year: number, monthZeroIdx: number): number {
+    const key = `${year}-${String(monthZeroIdx + 1).padStart(2, "0")}`;
+    const idx = months.indexOf(key);
+    if (idx >= 0) return idx;
+    return key < months[0] ? 0 : nM - 1;
+  }
+
+  function updateBound(bound: "from" | "to", nextYear: number, nextMonth: number) {
+    const idx = resolveMonthIndex(nextYear, nextMonth);
+    const next = { ...filters, [bound]: idx };
+    if (next.from > next.to) {
+      if (bound === "from") next.to = next.from;
+      else next.from = next.to;
+    }
+    onChange(next);
+  }
+
+  const fromYear = yearOfMonth(months, filters.from);
+  const fromMonth = monthIndexOfMonth(months, filters.from);
+  const toYear = yearOfMonth(months, filters.to);
+  const toMonth = monthIndexOfMonth(months, filters.to);
+
+  const activeChips: { key: keyof GlobalFilters; label: string }[] = [];
+  if (filters.op >= 0) {
+    const code = sales.dims.op[filters.op];
+    activeChips.push({ key: "op", label: `OP: ${OP_LABELS[code] ?? code}` });
+  }
+  if (filters.ch >= 0) {
+    const code = sales.dims.ch[filters.ch];
+    activeChips.push({ key: "ch", label: `Channel: ${CHANNEL_LABELS[code] ?? code}` });
+  }
+  if (filters.st >= 0) {
+    activeChips.push({ key: "st", label: `Sale type: ${sales.dims.st[filters.st]}` });
+  }
+  if (filters.it >= 0) {
+    activeChips.push({ key: "it", label: `Item type: ${sales.dims.it[filters.it]}` });
+  }
+  if (filters.brand >= 0) {
+    activeChips.push({ key: "brand", label: `Brand: ${sales.dims.brand[filters.brand]}` });
+  }
+
+  const isCustomRange = filters.from !== 0 || filters.to !== nM - 1;
+  const hasAnyFilter = activeChips.length > 0 || isCustomRange;
+
+  return (
+    <div className="bar">
+      <div className="bar-row">
+        <div className="bar-presets" role="group" aria-label="Quick date ranges">
+          <span className="bar-section-label">Period</span>
+          {presets.map((p) => {
+            const active = filters.from === p.from && filters.to === p.to;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`preset-btn ${active ? "on" : ""}`}
+                onClick={() => onChange({ ...filters, from: p.from, to: p.to })}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="bar-range" aria-label="Custom month range">
+          <select
+            aria-label="From month"
+            value={fromMonth}
+            onChange={(e) => updateBound("from", fromYear, Number(e.target.value))}
+          >
+            {MONTH_NAMES.map((m, idx) => (
+              <option key={m} value={idx}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="From year"
+            value={fromYear}
+            onChange={(e) => updateBound("from", Number(e.target.value), fromMonth)}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <span className="arrow">→</span>
+          <select
+            aria-label="To month"
+            value={toMonth}
+            onChange={(e) => updateBound("to", toYear, Number(e.target.value))}
+          >
+            {MONTH_NAMES.map((m, idx) => (
+              <option key={m} value={idx}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="To year"
+            value={toYear}
+            onChange={(e) => updateBound("to", Number(e.target.value), toMonth)}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="bar-actions">
+          <button type="button" className="b" onClick={onReset} disabled={!hasAnyFilter}>
+            Reset{hasAnyFilter ? ` (${activeChips.length + (isCustomRange ? 1 : 0)})` : ""}
+          </button>
+        </div>
+      </div>
+
+      <div className="bar-filters">
+        <div className={`bar-field ${filters.op >= 0 ? "active" : ""}`}>
+          <span>OP type</span>
+          <select
+            value={filters.op}
+            onChange={(e) => onChange({ ...filters, op: Number(e.target.value) })}
+          >
+            <option value={-1}>All OP types</option>
+            {sales.dims.op.map((v, i) => (
+              <option key={v} value={i}>
+                {OP_LABELS[v] ?? v}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={`bar-field ${filters.ch >= 0 ? "active" : ""}`}>
+          <span>Channel</span>
+          <select
+            value={filters.ch}
+            onChange={(e) => onChange({ ...filters, ch: Number(e.target.value) })}
+          >
+            <option value={-1}>All channels</option>
+            {sales.dims.ch.map((v, i) => (
+              <option key={v} value={i}>
+                {CHANNEL_LABELS[v] ?? v}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={`bar-field ${filters.st >= 0 ? "active" : ""}`}>
+          <span>Sale type</span>
+          <select
+            value={filters.st}
+            onChange={(e) => onChange({ ...filters, st: Number(e.target.value) })}
+          >
+            <option value={-1}>All sale types</option>
+            {sales.dims.st.map((v, i) => (
+              <option key={v} value={i}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={`bar-field ${filters.it >= 0 ? "active" : ""}`}>
+          <span>Item type</span>
+          <select
+            value={filters.it}
+            onChange={(e) => onChange({ ...filters, it: Number(e.target.value) })}
+          >
+            <option value={-1}>All item types</option>
+            {sales.dims.it.map((v, i) => (
+              <option key={v} value={i}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={`bar-field ${filters.brand >= 0 ? "active" : ""}`}>
+          <span>Brand</span>
+          <select
+            value={filters.brand}
+            onChange={(e) => onChange({ ...filters, brand: Number(e.target.value) })}
+          >
+            <option value={-1}>All brands</option>
+            {sales.dims.brand.map((v, i) => (
+              <option key={v} value={i}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {activeChips.length > 0 && (
+        <div className="bar-active-chips">
+          <span className="bar-section-label">Active</span>
+          {activeChips.map((chip) => (
+            <span key={chip.key} className="active-chip">
+              {chip.label}
+              <button
+                type="button"
+                aria-label={`Clear ${chip.label}`}
+                onClick={() => onChange({ ...filters, [chip.key]: -1 })}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
