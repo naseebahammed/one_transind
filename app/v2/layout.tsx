@@ -8,7 +8,7 @@ export default function V2Layout({ children }: { children: React.ReactNode }) {
     <>
       {children}
       <Suspense fallback={null}>
-        <AskAI />
+        <AskAI variant="v2" />
       </Suspense>
     </>
   );
