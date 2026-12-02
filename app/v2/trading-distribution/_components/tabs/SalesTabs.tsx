@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CHANNEL_LABELS,
   MONTH_NAMES,
@@ -194,11 +194,16 @@ export function OverviewTab({
 }) {
   const h = useSalesHelpers(sales, filters);
   const [selectedYears, setSelectedYears] = useState<number[]>(() => [...h.years]);
-  const [kpiScope, setKpiScope] = useState<"current" | number>("current");
   const [yMode, setYMode] = useState<"bar" | "line">("bar");
 
+  const isCustomPeriod = filters.from !== 0 || filters.to !== h.nM - 1;
   const hasDimFilter =
     filters.op >= 0 || filters.ch >= 0 || filters.st >= 0 || filters.it >= 0 || filters.brand >= 0;
+
+  useEffect(() => {
+    const yrsInRange = [...new Set(h.rangeMonths.map((m) => yearOfMonth(h.months, m)))].sort((a, b) => a - b);
+    setSelectedYears(yrsInRange.length ? yrsInRange : [...h.years]);
+  }, [filters.from, filters.to, h.rangeMonths, h.months, h.years]);
 
   const monthMap = useMemo(() => {
     const mm = new Map<number, SalesAgg>();
@@ -220,6 +225,27 @@ export function OverviewTab({
     [h.years, selectedYears],
   );
 
+  const liveExtraMonth = useMemo(() => {
+    if (!currentMonth || hasDimFilter) return null;
+    if (h.months.includes(currentMonth.month)) return null;
+    return {
+      year: Number(currentMonth.month.slice(0, 4)),
+      monthIdx: Number(currentMonth.month.slice(5, 7)) - 1,
+      label: `${MONTH_NAMES[Number(currentMonth.month.slice(5, 7)) - 1]}-${currentMonth.month.slice(2, 4)}*`,
+      agg: {
+        n: currentMonth.netSales,
+        r: currentMonth.dmgExpReturns,
+        c: currentMonth.cost,
+        q: 0,
+        rq: 0,
+        nr: currentMonth.netSales,
+        cy: 0,
+        py: 0,
+        mths: 1,
+      } satisfies SalesAgg,
+    };
+  }, [currentMonth, hasDimFilter, h.months]);
+
   const yearTotals = useMemo(() => {
     const map = new Map<number, number>();
     for (const y of h.years) {
@@ -229,10 +255,13 @@ export function OverviewTab({
           sum += monthMap.get(m)?.n ?? 0;
         }
       }
+      if (liveExtraMonth && liveExtraMonth.year === y) {
+        sum += liveExtraMonth.agg.n;
+      }
       map.set(y, sum);
     }
     return map;
-  }, [h.years, h.nM, h.months, monthMap]);
+  }, [h.years, h.nM, h.months, monthMap, liveExtraMonth]);
 
   function toggleYear(y: number) {
     setSelectedYears((prev) => {
@@ -245,49 +274,69 @@ export function OverviewTab({
 
   const allYearsSelected = h.years.every((y) => selectedYears.includes(y));
 
-  const yoyChartData = useMemo(
-    () => ({
-      labels: [...MONTH_NAMES],
+  const yoyChartData = useMemo(() => {
+    const monthIndices = isCustomPeriod
+      ? [...new Set(h.rangeMonths.map((m) => monthIndexOfMonth(h.months, m)))].sort((a, b) => a - b)
+      : MONTH_NAMES.map((_, idx) => idx);
+    return {
+      labels: monthIndices.map((k) => MONTH_NAMES[k]),
       datasets: activeYears.map((y) => ({
         label: String(y),
         backgroundColor: yearColor(y),
         borderColor: yearColor(y),
+        minBarLength: 4,
         tension: 0.25,
         pointRadius: 4,
-        data: MONTH_NAMES.map((_, k) => {
-          const i = h.months.findIndex((__, ix) => yearOfMonth(h.months, ix) === y && monthIndexOfMonth(h.months, ix) === k);
-          return i >= 0 && monthMap.has(i) ? monthMap.get(i)!.n : null;
+        data: monthIndices.map((k) => {
+          const i = h.months.findIndex(
+            (__, ix) => yearOfMonth(h.months, ix) === y && monthIndexOfMonth(h.months, ix) === k,
+          );
+          if (i >= 0 && monthMap.has(i)) {
+            if (isCustomPeriod && !h.inRange(i)) {
+              const rangeYears = new Set(h.rangeMonths.map((m) => yearOfMonth(h.months, m)));
+              if (rangeYears.has(y)) return null;
+            }
+            return monthMap.get(i)!.n;
+          }
+          if (liveExtraMonth && liveExtraMonth.year === y && liveExtraMonth.monthIdx === k) {
+            return liveExtraMonth.agg.n;
+          }
+          return null;
         }),
       })),
-    }),
-    [activeYears, h.months, monthMap],
-  );
+    };
+  }, [activeYears, h, monthMap, isCustomPeriod, liveExtraMonth]);
 
-  const timelineData = useMemo(
-    () => ({
-      labels: h.rangeMonths.map(h.lab),
+  const timelineData = useMemo(() => {
+    const appendLive = liveExtraMonth != null && filters.to === h.nM - 1;
+    const labels = [...h.rangeMonths.map(h.lab), ...(appendLive ? [liveExtraMonth.label] : [])];
+    const netData = [...h.rangeMonths.map((m) => monthMap.get(m)?.n ?? 0), ...(appendLive ? [liveExtraMonth.agg.n] : [])];
+    const retData = [
+      ...h.rangeMonths.map((m) => (monthMap.get(m) ? -monthMap.get(m)!.r : 0)),
+      ...(appendLive ? [-liveExtraMonth.agg.r] : []),
+    ];
+    const pctData = [
+      ...h.rangeMonths.map((m) => {
+        const a = monthMap.get(m);
+        return a && a.n - a.r > 0 && h.retMonths.has(m) ? (-a.r / (a.n - a.r)) * 100 : null;
+      }),
+      ...(appendLive
+        ? [
+            liveExtraMonth.agg.n - liveExtraMonth.agg.r > 0
+              ? (-liveExtraMonth.agg.r / (liveExtraMonth.agg.n - liveExtraMonth.agg.r)) * 100
+              : null,
+          ]
+        : []),
+    ];
+    return {
+      labels,
       datasets: [
-        { label: "Net sales", data: h.rangeMonths.map((m) => monthMap.get(m)?.n ?? 0), backgroundColor: "#2f5fd0" },
-        {
-          label: "Returns (Dmg+Exp)",
-          data: h.rangeMonths.map((m) => (monthMap.get(m) ? -monthMap.get(m)!.r : 0)),
-          backgroundColor: "#d64545",
-        },
-        {
-          type: "line",
-          label: "Return %",
-          yAxisID: "y1",
-          borderColor: "#e19a1a",
-          backgroundColor: "#e19a1a",
-          data: h.rangeMonths.map((m) => {
-            const a = monthMap.get(m);
-            return a && a.n - a.r > 0 && h.retMonths.has(m) ? (-a.r / (a.n - a.r)) * 100 : null;
-          }),
-        },
+        { label: "Net sales", data: netData, backgroundColor: "#2f5fd0", minBarLength: 4 },
+        { label: "Returns (Dmg+Exp)", data: retData, backgroundColor: "#d64545" },
+        { type: "line", label: "Return %", yAxisID: "y1", borderColor: "#e19a1a", backgroundColor: "#e19a1a", data: pctData },
       ],
-    }),
-    [h, monthMap],
-  );
+    };
+  }, [h, monthMap, liveExtraMonth, filters.to]);
 
   const mwyRows = useMemo(() => {
     return MONTH_NAMES.map((name, k) => {
@@ -296,11 +345,13 @@ export function OverviewTab({
         const i = h.months.findIndex((_, ix) => yearOfMonth(h.months, ix) === y && monthIndexOfMonth(h.months, ix) === k);
         if (i >= 0 && monthMap.has(i)) {
           ys[y] = { ...monthMap.get(i)!, i };
+        } else if (liveExtraMonth && liveExtraMonth.year === y && liveExtraMonth.monthIdx === k) {
+          ys[y] = { ...liveExtraMonth.agg, i: -1 };
         }
       }
       return { idx: k, name, ys };
     });
-  }, [h.months, h.years, monthMap]);
+  }, [h.months, h.years, monthMap, liveExtraMonth]);
 
   const mwyCols = useMemo(() => {
     const cols: TableColumn<(typeof mwyRows)[number]>[] = [
@@ -311,13 +362,19 @@ export function OverviewTab({
         { header: `${y} net`, value: (r) => r.ys[y]?.n ?? Number.NaN, render: (r) => (r.ys[y] ? formatNumber(r.ys[y].n) : "") },
         {
           header: `${y} returns`,
-          value: (r) => (r.ys[y] && h.retMonths.has(r.ys[y].i) ? -r.ys[y].r : Number.NaN),
-          render: (r) => (r.ys[y] && h.retMonths.has(r.ys[y].i) ? <span className="neg">{formatNumber(-r.ys[y].r)}</span> : ""),
+          value: (r) => (r.ys[y] && (r.ys[y].i < 0 || h.retMonths.has(r.ys[y].i)) ? -r.ys[y].r : Number.NaN),
+          render: (r) =>
+            r.ys[y] && (r.ys[y].i < 0 || h.retMonths.has(r.ys[y].i)) ? (
+              <span className="neg">{formatNumber(-r.ys[y].r)}</span>
+            ) : (
+              ""
+            ),
         },
         {
           header: `${y} ret %`,
-          value: (r) => (r.ys[y] && h.retMonths.has(r.ys[y].i) ? returnPct(r.ys[y]) : Number.NaN),
-          render: (r) => (r.ys[y] && h.retMonths.has(r.ys[y].i) ? formatPercent(returnPct(r.ys[y])) : ""),
+          value: (r) => (r.ys[y] && (r.ys[y].i < 0 || h.retMonths.has(r.ys[y].i)) ? returnPct(r.ys[y]) : Number.NaN),
+          render: (r) =>
+            r.ys[y] && (r.ys[y].i < 0 || h.retMonths.has(r.ys[y].i)) ? formatPercent(returnPct(r.ys[y])) : "",
         },
       );
     }
@@ -449,38 +506,31 @@ export function OverviewTab({
   }, [currentMonth, hasDimFilter, filters.to, monthMap, h]);
 
   const activeKpiBlock = useMemo(() => {
-    if (kpiScope === "current") return currentMonthCard;
-    const y = h.years.includes(kpiScope) ? kpiScope : h.years[h.years.length - 1];
+    if (!isCustomPeriod) return currentMonthCard;
     const K = zeroAgg();
     let commonCount = 0;
     let cy = 0;
     let py = 0;
-    let lastIdx = -1;
-    for (let m = 0; m < h.nM; m++) {
-      if (yearOfMonth(h.months, m) !== y) continue;
+    for (const m of h.rangeMonths) {
       const a = monthMap.get(m);
       if (!a) continue;
       K.n += a.n;
       K.r += a.r;
       K.c += a.c;
       K.nr += a.nr;
-      lastIdx = m;
       if (!h.partialSet.has(m) && h.prevIdx[m] >= 0 && monthMap.get(h.prevIdx[m])) {
         cy += a.n;
         py += monthMap.get(h.prevIdx[m])!.n;
         commonCount++;
       }
     }
-    const note =
-      lastIdx >= 0 && h.partialSet.has(lastIdx)
-        ? `incl. partial ${h.lab(lastIdx)} (to ${formatDmy(sales.lastDate)})`
-        : formatNumber(K.n);
+    const rangeLabel =
+      filters.from === filters.to ? h.lab(filters.from) : `${h.lab(filters.from)} – ${h.lab(filters.to)}`;
     return {
-      title: `${y} — full calendar year`,
-      badge: "Full year",
-      subtitle: "Other filters applied.",
+      title: `Selected period — ${rangeLabel}`,
+      subtitle: "Reflects selected period and all active filters.",
       items: [
-        { label: `Net sales ${y}`, value: formatCompact(K.n), sub: note },
+        { label: `Net sales (${rangeLabel})`, value: formatCompact(K.n), sub: `${formatNumber(K.n)} QAR` },
         { label: "Returns (Damaged + Expired)", value: formatCompact(returnValue(K)), sub: formatNumber(returnValue(K)), tone: "neg" as const },
         { label: "Return % (of net sales + returns)", value: formatPercent(returnPct(K)), sub: "returns ÷ (net sales + returns)" },
         { label: "Cost of sales", value: formatCompact(K.c), sub: formatNumber(K.c) },
@@ -488,11 +538,11 @@ export function OverviewTab({
         {
           label: "YoY sales growth",
           value: commonCount && py > 0 ? <SignedPercent value={cy / py - 1} /> : "–",
-          sub: commonCount && py > 0 ? `${y} vs ${y - 1}, same ${commonCount} full month${commonCount > 1 ? "s" : ""}` : "no prior year to compare",
+          sub: commonCount && py > 0 ? `vs prior year, same ${commonCount} full month${commonCount > 1 ? "s" : ""}` : "no prior year to compare",
         },
       ],
     };
-  }, [kpiScope, currentMonthCard, h, monthMap, sales.lastDate]);
+  }, [isCustomPeriod, currentMonthCard, h, monthMap, filters.from, filters.to]);
 
   return (
     <div>
@@ -505,26 +555,6 @@ export function OverviewTab({
             <span className="note" style={{ margin: "0 0 0 8px" }}>
               {activeKpiBlock.subtitle}
             </span>
-          </div>
-          <div className="bar-presets" role="group" aria-label="KPI summary period">
-            <span className="tag t-grn">{activeKpiBlock.badge}</span>
-            <button
-              type="button"
-              className={`preset-btn ${kpiScope === "current" ? "on" : ""}`}
-              onClick={() => setKpiScope("current")}
-            >
-              Current month
-            </button>
-            {[...h.years].reverse().map((yrVal) => (
-              <button
-                key={yrVal}
-                type="button"
-                className={`preset-btn ${kpiScope === yrVal ? "on" : ""}`}
-                onClick={() => setKpiScope(yrVal)}
-              >
-                {yrVal}
-              </button>
-            ))}
           </div>
         </div>
         <KpiGrid items={activeKpiBlock.items} />
@@ -657,10 +687,20 @@ export function OverviewTab({
 }
 
 // ---------- 2. BRAND ----------
-export function BrandTab({ sales, filters }: { sales: SalesData; filters: GlobalFilters }) {
+export function BrandTab({
+  sales,
+  filters,
+  currentMonth,
+}: {
+  sales: SalesData;
+  filters: GlobalFilters;
+  currentMonth?: CurrentMonthSummary;
+}) {
   const h = useSalesHelpers(sales, filters);
+  const hasDimFilter =
+    filters.op >= 0 || filters.ch >= 0 || filters.st >= 0 || filters.it >= 0 || filters.brand >= 0;
 
-  const { rows, totalNet, top15, heatRows } = useMemo(() => {
+  const { rows, totalNet, top15, heatCols, heatRows } = useMemo(() => {
     const g = h.groupCube(sales.k1, (r) => r[5], h.p1, 7, 0, true);
     const total = sumAggMap(g).n;
     const list = [...g.entries()]
@@ -674,13 +714,28 @@ export function BrandTab({ sales, filters }: { sales: SalesData; filters: Global
       const key = `${r[5]}|${r[0]}`;
       mp.set(key, (mp.get(key) ?? 0) + r[7]);
     }
+
+    const descMonths = [...h.rangeMonths].reverse();
+    const includeLiveCur =
+      !hasDimFilter &&
+      filters.to === h.nM - 1 &&
+      currentMonth?.byBrand != null &&
+      !h.months.includes(currentMonth.month);
+    const liveLabel = includeLiveCur
+      ? `${MONTH_NAMES[Number(currentMonth!.month.slice(5, 7)) - 1]}-${currentMonth!.month.slice(2, 4)}*`
+      : null;
+
+    const hCols = [...(liveLabel ? [liveLabel] : []), ...descMonths.map(h.lab)];
     const hRows = sorted.slice(0, 25).map((a) => ({
       label: a.name,
-      values: h.rangeMonths.map((m) => mp.get(`${a.k}|${m}`) ?? 0),
+      values: [
+        ...(includeLiveCur ? [currentMonth!.byBrand![a.name.trim().toUpperCase()] ?? 0] : []),
+        ...descMonths.map((m) => mp.get(`${a.k}|${m}`) ?? 0),
+      ],
     }));
 
-    return { rows: list, totalNet: total, top15: sorted.slice(0, 15), heatRows: hRows };
-  }, [sales.k1, sales.dims.brand, h]);
+    return { rows: list, totalNet: total, top15: sorted.slice(0, 15), heatCols: hCols, heatRows: hRows };
+  }, [sales.k1, sales.dims.brand, h, hasDimFilter, filters.to, currentMonth]);
 
   const cols = useMemo<TableColumn<(typeof rows)[number]>[]>(() => {
     const c = h.commonCols<(typeof rows)[number]>();
@@ -714,30 +769,28 @@ export function BrandTab({ sales, filters }: { sales: SalesData; filters: Global
   return (
     <div>
       <FilterNote fields="month range, OP type, channel, sale type, item type, brand" />
-      <div className="grid">
-        <div className="card">
-          <h3>Top 15 brands — net sales &amp; return %</h3>
-          <ChartCanvas
-            type="bar"
-            data={chartData}
-            tall
-            options={{
-              scales: {
-                y: { ticks: { callback: (v: number) => formatCompact(v) } },
-                y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
-                x: { ticks: { maxRotation: 60, font: { size: 10 } } },
-              },
-            }}
-          />
-        </div>
-        <div className="card">
-          <h3>Brand performance</h3>
-          <DataTable columns={cols} rows={rows} rowKey={(r) => String(r.k)} searchText={(r) => r.name} defaultSortCol={1} />
-        </div>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Top 15 brands — net sales &amp; return %</h3>
+        <ChartCanvas
+          type="bar"
+          data={chartData}
+          tall
+          options={{
+            scales: {
+              y: { ticks: { callback: (v: number) => formatCompact(v) } },
+              y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
+              x: { ticks: { maxRotation: 60, font: { size: 10 } } },
+            },
+          }}
+        />
+      </div>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Brand performance</h3>
+        <DataTable columns={cols} rows={rows} rowKey={(r) => String(r.k)} searchText={(r) => r.name} defaultSortCol={1} />
       </div>
       <div className="card">
         <h3>Brand × month — net sales (top 25 brands)</h3>
-        <HeatmapTable title="Brand" columns={h.rangeMonths.map(h.lab)} rows={heatRows} />
+        <HeatmapTable title="Brand" columns={heatCols} rows={heatRows} />
       </div>
     </div>
   );
@@ -985,9 +1038,10 @@ export function SalesmanTab({
     const active = list.filter((a) => a.n > 0);
     const avgN = active.length ? active.reduce((s, a) => s + a.n, 0) / active.length : 0;
 
+    const descMonths = [...h.rangeMonths].reverse();
     const hRows = list.slice(0, 40).map((a) => ({
       label: a.name,
-      values: h.rangeMonths.map((m) => monthCell.get(`${a.k}|${m}`) ?? 0),
+      values: descMonths.map((m) => monthCell.get(`${a.k}|${m}`) ?? 0),
     }));
 
     return {
@@ -1254,7 +1308,7 @@ export function SalesmanTab({
 
       <div className="card">
         <h3>Salesman × month — net sales (top 40)</h3>
-        <HeatmapTable title="Salesman" columns={h.rangeMonths.map(h.lab)} rows={heatRows} />
+        <HeatmapTable title="Salesman" columns={[...h.rangeMonths].reverse().map(h.lab)} rows={heatRows} />
       </div>
     </div>
   );

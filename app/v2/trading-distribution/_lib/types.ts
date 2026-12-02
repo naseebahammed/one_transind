@@ -133,6 +133,15 @@ export type TtdRow = [
   string, // 6: remark
 ];
 
+export interface FleetExpenseSummary {
+  total: number;
+  fuel: number;
+  maintenance: number;
+  amc: number;
+  insurance: number;
+  legal: number;
+}
+
 export interface OtherData {
   ageing: StockAgeingSnapshot[];
   stock: StockPositionRow[];
@@ -145,14 +154,16 @@ export interface OtherData {
   fleet: FleetRow[];
   fleetFile: string;
   fleetDate: string;
+  fleetExpenses?: Record<string, FleetExpenseSummary>;
+  fleetExpensesYear?: number;
   ttd: TtdRow[];
   ttdFile: string;
   sources?: {
     ar: "database" | "json";
     stock: "database" | "json";
     ageing: "database" | "hybrid" | "json";
-    fleet: "json";
-    ttd: "json";
+    fleet: "hybrid" | "json";
+    ttd: "hybrid" | "json";
   };
 }
 
@@ -181,6 +192,7 @@ export interface CurrentMonthSummary {
   prevMonthSales: number;
   lastYearSameDaysSales: number;
   lastYearFullMonthSales: number;
+  byBrand?: Record<string, number>;
   source: "database" | "json";
 }
 

@@ -34,7 +34,7 @@
 .v2td header.v2td-head {
   background: linear-gradient(135deg, #10203d 0%, #1b3461 100%);
   color: #ffffff;
-  padding: 14px 22px;
+  padding: 14px max(24px, calc((100% - 1440px) / 2 + 24px));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -112,7 +112,7 @@
   z-index: 20;
   background: var(--card);
   border-bottom: 1px solid var(--line);
-  padding: 10px 22px;
+  padding: 10px max(24px, calc((100% - 1440px) / 2 + 24px));
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -298,6 +298,11 @@
   font: inherit;
 }
 
+.v2td select option {
+  background: #ffffff;
+  color: #1c2430;
+}
+
 .v2td.v2td .ctl select {
   padding: 5px 8px;
   border: 1px solid var(--line);
@@ -394,9 +399,10 @@
 
 /* Main content */
 .v2td main {
-  padding: 16px 22px 28px;
+  padding: 16px 24px 28px;
   width: 100%;
-  margin: 0;
+  max-width: 1488px;
+  margin: 0 auto;
 }
 
 .v2td .note {

@@ -23,6 +23,31 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
   const months = sales.months;
   const nM = months.length;
 
+  // Hide dimension options whose total net sales and returns are 0 across the dataset.
+  const nonZeroDims = useMemo(() => {
+    const sumBy = (dimIdx: number, len: number) => {
+      const net = new Float64Array(len);
+      const ret = new Float64Array(len);
+      for (const r of sales.k1) {
+        const k = r[dimIdx];
+        net[k] += r[7];
+        ret[k] += r[8];
+      }
+      const keep = new Set<number>();
+      for (let i = 0; i < len; i++) {
+        if (Math.round(net[i]) !== 0 || Math.round(ret[i]) !== 0) keep.add(i);
+      }
+      return keep;
+    };
+    return {
+      op: sumBy(1, sales.dims.op.length),
+      ch: sumBy(2, sales.dims.ch.length),
+      st: sumBy(3, sales.dims.st.length),
+      it: sumBy(4, sales.dims.it.length),
+      brand: sumBy(5, sales.dims.brand.length),
+    };
+  }, [sales.k1, sales.dims]);
+
   const presets = useMemo<DatePreset[]>(() => {
     if (nM === 0) return [];
     const list: DatePreset[] = [{ id: "all", label: "All period", from: 0, to: nM - 1 }];
@@ -181,11 +206,13 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
             onChange={(e) => onChange({ ...filters, op: Number(e.target.value) })}
           >
             <option value={-1}>All OP types</option>
-            {sales.dims.op.map((v, i) => (
-              <option key={v} value={i}>
-                {OP_LABELS[v] ?? v}
-              </option>
-            ))}
+            {sales.dims.op.map((v, i) =>
+              nonZeroDims.op.has(i) || filters.op === i ? (
+                <option key={v} value={i}>
+                  {OP_LABELS[v] ?? v}
+                </option>
+              ) : null,
+            )}
           </select>
         </div>
 
@@ -196,11 +223,13 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
             onChange={(e) => onChange({ ...filters, ch: Number(e.target.value) })}
           >
             <option value={-1}>All channels</option>
-            {sales.dims.ch.map((v, i) => (
-              <option key={v} value={i}>
-                {CHANNEL_LABELS[v] ?? v}
-              </option>
-            ))}
+            {sales.dims.ch.map((v, i) =>
+              nonZeroDims.ch.has(i) || filters.ch === i ? (
+                <option key={v} value={i}>
+                  {CHANNEL_LABELS[v] ?? v}
+                </option>
+              ) : null,
+            )}
           </select>
         </div>
 
@@ -211,11 +240,13 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
             onChange={(e) => onChange({ ...filters, st: Number(e.target.value) })}
           >
             <option value={-1}>All sale types</option>
-            {sales.dims.st.map((v, i) => (
-              <option key={v} value={i}>
-                {v}
-              </option>
-            ))}
+            {sales.dims.st.map((v, i) =>
+              nonZeroDims.st.has(i) || filters.st === i ? (
+                <option key={v} value={i}>
+                  {v}
+                </option>
+              ) : null,
+            )}
           </select>
         </div>
 
@@ -226,11 +257,13 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
             onChange={(e) => onChange({ ...filters, it: Number(e.target.value) })}
           >
             <option value={-1}>All item types</option>
-            {sales.dims.it.map((v, i) => (
-              <option key={v} value={i}>
-                {v}
-              </option>
-            ))}
+            {sales.dims.it.map((v, i) =>
+              nonZeroDims.it.has(i) || filters.it === i ? (
+                <option key={v} value={i}>
+                  {v}
+                </option>
+              ) : null,
+            )}
           </select>
         </div>
 
@@ -241,11 +274,13 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
             onChange={(e) => onChange({ ...filters, brand: Number(e.target.value) })}
           >
             <option value={-1}>All brands</option>
-            {sales.dims.brand.map((v, i) => (
-              <option key={v} value={i}>
-                {v}
-              </option>
-            ))}
+            {sales.dims.brand.map((v, i) =>
+              nonZeroDims.brand.has(i) || filters.brand === i ? (
+                <option key={v} value={i}>
+                  {v}
+                </option>
+              ) : null,
+            )}
           </select>
         </div>
       </div>

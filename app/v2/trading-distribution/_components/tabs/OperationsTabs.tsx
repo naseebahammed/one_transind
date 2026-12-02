@@ -1140,6 +1140,7 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
       }
       const dReg = fm?.dReg ?? null;
       const dIns = fm?.dIns ?? null;
+      const exp = other.fleetExpenses?.[t[1]];
       return {
         sn: t[0],
         no: t[1],
@@ -1162,6 +1163,9 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
         avgInv: docs ? n / docs : Number.NaN,
         avgC: mths ? cm / mths : 0,
         worst: Math.min(dReg ?? 9999, dIns ?? 9999),
+        ytdExp: exp?.total ?? 0,
+        ytdFuel: exp?.fuel ?? 0,
+        ytdMaint: exp?.maintenance ?? 0,
       };
     });
 
@@ -1169,6 +1173,7 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
     const active = filtered.filter((o) => o.n > 0);
     const sumN = filtered.reduce((s, o) => s + o.n, 0);
     const sumD = filtered.reduce((s, o) => s + o.docs, 0);
+    const sumExp = filtered.reduce((s, o) => s + o.ytdExp, 0);
     const nm = toM - fromM + 1;
     const sorted = active.slice().sort((a, b) => b.n - a.n);
 
@@ -1226,6 +1231,7 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
       activeCount: active.length,
       sumN,
       sumD,
+      sumExp,
       nm,
       riskCount: filtered.filter((o) => o.worst <= 30).length,
       topChart: {
@@ -1297,6 +1303,15 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
           { label: "Invoices delivered", value: formatNumber(computed.sumD), sub: "OT invoices" },
           { label: "Avg per truck / month", value: formatCompact(computed.activeCount && computed.nm ? computed.sumN / computed.activeCount / computed.nm : 0), sub: "active trucks" },
           { label: "Avg invoice value", value: formatNumber(computed.sumD ? computed.sumN / computed.sumD : Number.NaN) },
+          ...(other.fleetExpenses
+            ? [
+                {
+                  label: `${other.fleetExpensesYear ?? 2026} truck expenses (DB)`,
+                  value: formatCompact(computed.sumExp),
+                  sub: `${formatNumber(computed.sumExp)} QAR (fuel + maint + AMC + ins)`,
+                },
+              ]
+            : []),
           { label: "Compliance risk", value: formatNumber(computed.riskCount), sub: "registration / insurance ≤30 d or expired", tone: "neg" },
         ]}
       />
@@ -1357,6 +1372,7 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
             n("Avg invoice", (o) => o.avgInv),
             n("Avg cust / mth", (o) => o.avgC, (x) => (x ? x.toFixed(0) : "–")),
             n("Avg net / mth", (o) => o.avgM),
+            ...(other.fleetExpenses ? [n(`${other.fleetExpensesYear ?? 2026} exp (QAR)`, (o) => o.ytdExp)] : []),
             { header: "Registration", value: (o) => o.dReg ?? 1e9, render: (o) => <DayTag days={o.dReg} /> },
             { header: "Insurance", value: (o) => o.dIns ?? 1e9, render: (o) => <DayTag days={o.dIns} /> },
             { header: "Fleet status", left: true, value: (o) => o.status },
@@ -1409,6 +1425,7 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
         const dIns = daysDiffFrom(other.fleetDate, r[14]);
         const dMun = daysDiffFrom(other.fleetDate, r[17]);
         const dTraf = daysDiffFrom(other.fleetDate, r[18]);
+        const exp = other.fleetExpenses?.[r[0]];
         return {
           no: r[0],
           status: r[1] || "n/a",
@@ -1432,9 +1449,12 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
           dMun,
           dTraf,
           worst: Math.min(...[dReg, dIns, dMun, dTraf].filter((x): x is number => x != null), 9999),
+          ytdExp: exp?.total ?? 0,
+          ytdFuel: exp?.fuel ?? 0,
+          ytdMaint: exp?.maintenance ?? 0,
         };
       }),
-    [other.fleet, other.fleetDate],
+    [other.fleet, other.fleetDate, other.fleetExpenses],
   );
 
   const computed = useMemo(() => {
@@ -1514,6 +1534,9 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
       withMun: f.filter((o) => o.dMun != null).length,
       gps,
       commLen: comm.length,
+      sumExp: f.reduce((s, o) => s + o.ytdExp, 0),
+      sumFuel: f.reduce((s, o) => s + o.ytdFuel, 0),
+      sumMaint: f.reduce((s, o) => s + o.ytdMaint, 0),
       cStatus: {
         labels: [...sm.keys()],
         datasets: [{ data: [...sm.values()], backgroundColor: [...sm.keys()].map((k) => stc[k] ?? "#7a8a99") }],
@@ -1583,8 +1606,15 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
       { header: "Tail lift", left: true, value: (o) => o.tail ?? "", render: (o) => (isYes(o.tail) ? "✓" : "–") },
       { header: "Chiller brand", left: true, value: (o) => o.chiller },
       { header: "AMC", left: true, value: (o) => o.amc ?? "", render: (o) => (isYes(o.amc) ? "✓" : "–") },
+      ...(other.fleetExpenses
+        ? [
+            numCol<(typeof computed.f)[number]>(`${other.fleetExpensesYear ?? 2026} Fuel`, (o) => o.ytdFuel),
+            numCol<(typeof computed.f)[number]>(`${other.fleetExpensesYear ?? 2026} Maint.`, (o) => o.ytdMaint),
+            numCol<(typeof computed.f)[number]>(`${other.fleetExpensesYear ?? 2026} Total Exp.`, (o) => o.ytdExp),
+          ]
+        : []),
     ],
-    [],
+    [other.fleetExpenses, other.fleetExpensesYear],
   );
 
   return (
@@ -1633,6 +1663,15 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
           { label: "Insurance expired / ≤30 d", value: `${computed.expIns} / ${computed.soonIns}`, tone: "neg" },
           { label: "Municipality sticker expired", value: formatNumber(computed.expMun), sub: `${formatNumber(computed.withMun)} with a date`, tone: "neg" },
           { label: "GPS on commercial", value: formatPercent(computed.commLen ? computed.gps / computed.commLen : Number.NaN), sub: `${computed.gps} of ${computed.commLen}` },
+          ...(other.fleetExpenses
+            ? [
+                {
+                  label: `${other.fleetExpensesYear ?? 2026} fleet expenses (DB)`,
+                  value: formatCompact(computed.sumExp),
+                  sub: `Fuel ${formatCompact(computed.sumFuel)} · Maint ${formatCompact(computed.sumMaint)}`,
+                },
+              ]
+            : []),
         ]}
       />
 

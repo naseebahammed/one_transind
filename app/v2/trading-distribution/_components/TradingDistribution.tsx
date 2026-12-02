@@ -192,7 +192,9 @@ export function TradingDistribution() {
             {tab === "overview" && (
               <OverviewTab sales={data.sales} filters={filters} currentMonth={data.fin.currentMonth} />
             )}
-            {tab === "brand" && <BrandTab sales={data.sales} filters={filters} />}
+            {tab === "brand" && (
+              <BrandTab sales={data.sales} filters={filters} currentMonth={data.fin.currentMonth} />
+            )}
             {tab === "item" && <ItemTab sales={data.sales} filters={filters} />}
             {tab === "cust" && <CustomerTab sales={data.sales} filters={filters} />}
             {tab === "sman" && <SalesmanTab key="sman" sales={data.sales} filters={filters} fixedOp={-1} />}
