@@ -10,32 +10,62 @@ import { ArAgeingTab, FleetOverviewTab, StockAgeingTab, StockPositionTab, TtdTru
 import { BrandTab, CustomerTab, ItemTab, OverviewTab, ReturnAlertsTab, ReturnsTab, SalesmanTab } from "./tabs/SalesTabs";
 import "./trading-distribution.css";
 
-type NavItem = [TabId, string] | ["|"];
+type CategoryId = "sales" | "finance" | "inventory" | "ar_ap" | "fleet";
 
-const NAV_ITEMS: NavItem[] = [
-  ["overview", "Overview"],
-  ["brand", "Brand"],
-  ["item", "Item"],
-  ["cust", "Customer"],
-  ["sman", "Salesman"],
-  ["ret", "Sales Returns"],
-  ["alert", "Return Alerts"],
-  ["|"],
-  ["dts", "DTS Salesman"],
-  ["|"],
-  ["budget", "Budget vs Actual"],
-  ["oi", "Other Income"],
-  ["rebate", "Rebates"],
-  ["|"],
-  ["stock", "Stock Ageing"],
-  ["stockpos", "Stock Position"],
-  ["|"],
-  ["ar", "AR Ageing"],
-  ["|"],
-  ["ttd", "TTD Delivery Trucks"],
-  ["fleet", "Fleet Overview – All Companies"],
-  ["|"],
-  ["supplier", "Supplier Payables"],
+interface NavCategory {
+  id: CategoryId;
+  label: string;
+  tabs: [TabId, string][];
+}
+
+const NAV_CATEGORIES: NavCategory[] = [
+  {
+    id: "sales",
+    label: "Sales",
+    tabs: [
+      ["overview", "Overview"],
+      ["brand", "Brand"],
+      ["item", "Item"],
+      ["cust", "Customer"],
+      ["sman", "Salesman"],
+      ["dts", "DTS Salesman"],
+      ["ret", "Sales Returns"],
+      ["alert", "Return Alerts"],
+    ],
+  },
+  {
+    id: "finance",
+    label: "Finance",
+    tabs: [
+      ["budget", "Budget vs Actual"],
+      ["oi", "Other Income"],
+      ["rebate", "Rebates"],
+    ],
+  },
+  {
+    id: "inventory",
+    label: "Inventory",
+    tabs: [
+      ["stock", "Stock Ageing"],
+      ["stockpos", "Stock Position"],
+    ],
+  },
+  {
+    id: "ar_ap",
+    label: "AR & Payables",
+    tabs: [
+      ["ar", "AR Ageing"],
+      ["supplier", "Supplier Payables"],
+    ],
+  },
+  {
+    id: "fleet",
+    label: "Fleet",
+    tabs: [
+      ["ttd", "TTD Delivery Trucks"],
+      ["fleet", "Fleet Overview"],
+    ],
+  },
 ];
 
 const SALES_TABS = new Set<TabId>(["overview", "brand", "item", "cust", "sman", "ret", "alert", "dts"]);
@@ -79,6 +109,7 @@ export function TradingDistribution() {
   const [data, setData] = useState<LoadedPayload | null>(null);
   const [error, setError] = useState<string>("");
   const [tab, setTab] = useState<TabId>("overview");
+  const [lastTabByCategory, setLastTabByCategory] = useState<Partial<Record<CategoryId, TabId>>>({});
   const [filters, setFilters] = useState<GlobalFilters>({
     from: 0,
     to: 0,
@@ -88,6 +119,20 @@ export function TradingDistribution() {
     it: -1,
     brand: -1,
   });
+
+  const activeCategory =
+    NAV_CATEGORIES.find((cat) => cat.tabs.some(([id]) => id === tab)) ?? NAV_CATEGORIES[0];
+
+  function selectTab(nextTab: TabId, catId: CategoryId) {
+    setTab(nextTab);
+    setLastTabByCategory((prev) => ({ ...prev, [catId]: nextTab }));
+  }
+
+  function selectCategory(cat: NavCategory) {
+    const remembered = lastTabByCategory[cat.id];
+    const target = remembered && cat.tabs.some(([id]) => id === remembered) ? remembered : cat.tabs[0][0];
+    selectTab(target, cat.id);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -167,26 +212,41 @@ export function TradingDistribution() {
 
       {data && (
         <>
+          <div className="v2td-nav-wrap">
+            <nav className="v2td-catbar" aria-label="Dashboard categories">
+              {NAV_CATEGORIES.map((cat) => {
+                const isActive = cat.id === activeCategory.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={isActive ? "on" : undefined}
+                    onClick={() => selectCategory(cat)}
+                  >
+                    <span>{cat.label}</span>
+                    <span className="v2td-cat-count">{cat.tabs.length}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <nav className="v2td-subbar" aria-label={`${activeCategory.label} views`}>
+              {activeCategory.tabs.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={tab === id ? "on" : undefined}
+                  onClick={() => selectTab(id, activeCategory.id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </div>
+
           {SALES_TABS.has(tab) && (
             <FilterBar sales={data.sales} filters={filters} onChange={setFilters} onReset={resetFilters} />
           )}
-
-          <nav className="v2td-nav" aria-label="Dashboard sections">
-            {NAV_ITEMS.map((item, idx) =>
-              item[0] === "|" ? (
-                <span className="sep" key={`sep-${idx}`} />
-              ) : (
-                <button
-                  key={item[0]}
-                  type="button"
-                  className={tab === item[0] ? "on" : undefined}
-                  onClick={() => setTab(item[0])}
-                >
-                  {item[1]}
-                </button>
-              ),
-            )}
-          </nav>
 
           <main>
             {tab === "overview" && (
