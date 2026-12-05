@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { Page } from "@/components/admin/Page";
 import { SaveButton } from "@/components/admin/SaveButton";
+import { Badge } from "@/components/admin/ui/badge";
 import { Input } from "@/components/admin/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/admin/ui/table";
 import { NativeSelect } from "@/components/admin/ui/native-select";
@@ -10,7 +11,7 @@ import { assignSalesSector, saveSalesSector, toggleSalesSector } from "./actions
 
 export default function SalesSectors() {
   return (
-    <Page title="Sales sectors" description="Departments from the sales database that appear as sectors on the Sales page. Rename or hide them here; the data itself is unchanged.">
+    <Page title="ERP sales mapping" description="Map ERP sales department codes to friendly display names and business sectors, or hide internal codes from the Sales page.">
       <List />
     </Page>
   );
@@ -22,11 +23,11 @@ async function List() {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Code</TableHead>
-          <TableHead>Database name</TableHead>
-          <TableHead>Display name</TableHead>
-          <TableHead>Home sector</TableHead>
-          <TableHead className="text-right">Visibility</TableHead>
+          <TableHead>ERP code</TableHead>
+          <TableHead>Name in ERP</TableHead>
+          <TableHead>Dashboard display name</TableHead>
+          <TableHead>Business sector</TableHead>
+          <TableHead className="text-right">Sales page status</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -52,27 +53,33 @@ async function List() {
               </form>
             </TableCell>
             <TableCell className="text-right">
-              <form action={toggleSalesSector} className="inline-flex justify-end">
-                <input type="hidden" name="code" value={r.code} />
-                <SaveButton
-                  variant={r.hidden ? "secondary" : "outline"}
-                  size="sm"
-                  pendingLabel="Updating…"
-                  showSavedState={false}
-                >
+              <div className="inline-flex items-center justify-end gap-2">
+                <Badge variant={r.hidden ? "neutral" : "success"}>
                   {r.hidden ? (
                     <>
-                      <EyeOff className="size-3.5 text-muted-foreground" />
-                      Hidden · show
+                      <EyeOff className="size-3" />
+                      Hidden
                     </>
                   ) : (
                     <>
-                      <Eye className="size-3.5 text-success" />
-                      Shown · hide
+                      <Eye className="size-3" />
+                      Visible
                     </>
                   )}
-                </SaveButton>
-              </form>
+                </Badge>
+                <form action={toggleSalesSector} className="inline-flex">
+                  <input type="hidden" name="code" value={r.code} />
+                  <SaveButton
+                    variant="outline"
+                    size="sm"
+                    pendingLabel="Saving…"
+                    showSavedState={false}
+                    title={r.hidden ? `Show ${r.db} on the Sales page` : `Hide ${r.db} from the Sales page`}
+                  >
+                    {r.hidden ? "Show" : "Hide"}
+                  </SaveButton>
+                </form>
+              </div>
             </TableCell>
           </TableRow>
         ))}

@@ -3,6 +3,7 @@ import { GuardError, requireAdmin, withUploadSlot } from "@/lib/guard";
 import { cleanText, parsePositiveIntId } from "@/lib/input-validation";
 import { inspectWorkbookArchive, sanitizeUploadFileName } from "@/lib/upload-security";
 import { revalidatePath, updateTag } from "next/cache";
+import { listAccounts } from "@/lib/accounts";
 import { branchOf } from "@/lib/branches";
 import { getCompany } from "@/lib/companies";
 import { checkFigureCell, isFigureSection, LINES, MONTHS, parseGrid, SECTIONS, type FigureSection } from "@/lib/company-data";
@@ -17,7 +18,7 @@ const sectionName = (s: string) => SECTIONS.find(([k]) => k === s)?.[1] ?? s;
 
 function refreshFigurePaths(companyId: number) {
   updateTag(REPORTS_CACHE_TAG);
-  for (const p of [`/admin/companies/${companyId}`, "/admin/companies", "/admin/finance", "/admin/data-status", "/admin/activity"]) revalidatePath(p);
+  for (const p of ["/admin", `/admin/companies/${companyId}`, "/admin/companies", "/admin/finance", "/admin/data-status", "/admin/activity"]) revalidatePath(p);
 }
 
 const validYear = (year: number) => Number.isInteger(year) && year >= 2000 && year <= 2100;
@@ -93,6 +94,29 @@ export async function saveFigureCell(section: FigureSection, year: number, compa
   const refused = await setFigure(company.id, section, year, month, main, safeSub, "", value, verifiedBranchId);
   if (refused) return refused;
   await addLog(`${company.name}: ${sectionName(section)} ${safeSub} ${MONTHS[month]} ${year} set to ${value}`);
+  refreshFigurePaths(company.id);
+}
+
+export async function saveCompanyPnlCell(year: number, companyId: number, branchId: number | null, main: string, sub: string, month: number, value: number) {
+  try {
+    await requireAdmin("mutation");
+  } catch (e) {
+    if (e instanceof GuardError) return e.message;
+    throw e;
+  }
+  const safeCompanyId = parsePositiveIntId(companyId);
+  const safeMain = cleanText(main, 80);
+  const safeSub = cleanText(sub, 80);
+  if (!validYear(year) || !safeCompanyId) return "Invalid P&L parameters.";
+  if (!Number.isInteger(month) || month < 0 || month > 11) return "Invalid month.";
+  const accounts = await listAccounts();
+  if (!accounts.some((account) => account.main === safeMain && account.sub === safeSub)) return "Unknown account.";
+  const company = await getCompany(safeCompanyId);
+  const verifiedBranchId = company ? await branchOf(company.id, branchId) : undefined;
+  if (!company || verifiedBranchId === undefined) return "Company or branch not found.";
+  const refused = await setFigure(company.id, "pnl", year, month, safeMain, safeSub, "", value, verifiedBranchId);
+  if (refused) return refused;
+  await addLog(`${company.name}: P&L ${safeMain} / ${safeSub} ${MONTHS[month]} ${year} set to ${value}`);
   refreshFigurePaths(company.id);
 }
 

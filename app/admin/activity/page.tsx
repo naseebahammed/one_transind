@@ -5,7 +5,7 @@ import { listLog } from "@/lib/db";
 
 export default function Activity() {
   return (
-    <Page title="Activity log" description="Recent uploads, edits and system jobs.">
+    <Page title="Upload & sync history" description="Audit trail of uploaded workbooks, rejected file errors, manual edits, and ERP sales syncs.">
       <Content />
     </Page>
   );

@@ -276,8 +276,8 @@ export function UsersDirectory({
                     <Badge variant="info">Admin console</Badge>
                   </div>
                 </TableCell>
-                <TableCell className="text-right text-xs text-muted-foreground" title="Configured in ADMIN_EMAILS server environment variable">
-                  Set in ADMIN_EMAILS
+                <TableCell className="text-right text-xs text-muted-foreground" title="System administrators are configured by IT in the server ADMIN_EMAILS setting">
+                  Managed in server settings
                 </TableCell>
               </TableRow>
             ))}

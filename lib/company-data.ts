@@ -106,3 +106,26 @@ export function monthStatuses(section: "pnl" | FigureSection, year: number, fill
 export function profileGaps(c: { erp_code: string }) {
   return c.erp_code ? [] : ["ERP code"];
 }
+
+export const IMPORT_SECTION_LABELS: Record<string, string> = {
+  pnl: "P&L statement",
+  budget: "Budget",
+  people: "Headcount & payroll",
+  expenses: "Operating expenses",
+  sales: "Monthly sales",
+  daily: "Daily stay / sales",
+  units: "Unit-type sales",
+  receipts: "Daily sales deposits",
+  cogs: "COGS summary",
+  dukan: "Dukan monthly sales",
+  tenancy: "Tenancy & occupancy",
+  masters: "FMCG reference data",
+  balances: "FMCG stock & ageing",
+  group_daily: "Group daily sales",
+  salon_pdf: "Salon POS PDF",
+  fleet_expense: "Fleet expenses",
+};
+
+export function formatImportSectionLabel(section: string): string {
+  return IMPORT_SECTION_LABELS[section] ?? section;
+}

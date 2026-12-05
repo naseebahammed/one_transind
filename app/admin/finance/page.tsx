@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { SECTOR } from "@/lib/org";
 import Link from "next/link";
 import { Page } from "@/components/admin/Page";
@@ -44,9 +45,9 @@ const HideToggle = ({ c }: { c: Company }) => (
 export default function Finance({ searchParams }: { searchParams: Search }) {
   return (
     <Page
-      title="Company finance"
-      description="Profit & loss summary for each company with a finance report."
-      action={<Button asChild variant="outline" size="sm"><Link href="/admin/imports">Import center</Link></Button>}
+      title="Group finance review"
+      description="Review profit & loss statements, monthly sales, and operating expenses across companies."
+      action={<Button asChild variant="outline" size="sm"><Link href="/admin/imports">Upload files</Link></Button>}
     >
       <Summary searchParams={searchParams} />
     </Page>
@@ -221,41 +222,65 @@ function AccountGrid({ gridId, year, rows, onSave }: { gridId: string; year: num
       ) : (
         <p className="text-xs text-muted-foreground">Calculated from the daily sales report. To correct a figure, upload the corrected days.</p>
       )}
-      <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
-        <table className="w-full text-sm">
-          <thead><tr className="border-b bg-muted/50 text-left"><th className="sticky left-0 z-10 min-w-56 bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">Account</th>{MONTHS.map((m) => <th key={m} className="px-2 py-2 text-right text-xs font-medium text-muted-foreground">{m}</th>)}<th className="px-3 py-2 text-right text-xs font-medium text-muted-foreground">Total</th></tr></thead>
-          {[...groups].map(([main, groupRows]) => (
-            <tbody key={main}>
-              <tr className="bg-muted/40 font-semibold"><td className="sticky left-0 bg-muted px-3 py-1.5">{main}</td>{MONTHS.map((_, i) => <td key={i} className="px-2 py-1.5 text-right tabular-nums">{fmt(sum(groupRows.map((r) => r.m[i])))}</td>)}<td className="px-3 py-1.5 text-right tabular-nums">{fmt(sum(groupRows.flatMap((r) => r.m)))}</td></tr>
-              {groupRows.map((r) => (
-                <tr key={r.sub} className="border-t hover:bg-muted/30">
-                  <td className="sticky left-0 bg-card px-3 py-1 pl-5">{r.sub}</td>
-                  {r.m.map((v, i) => (
-                    <td key={i} className={`px-1.5 py-1 text-right tabular-nums ${neg(v)}`}>
-                      {onSave ? (
-                        <button
-                          type="button"
-                          data-edit-grid={gridId}
-                          data-main={r.main}
-                          data-sub={r.sub}
-                          data-month={i}
-                          title={`Click to edit ${r.sub} (${MONTHS[i]} ${year})`}
-                          className="inline-flex min-w-12 justify-end rounded-sm px-1 py-0.5 tabular-nums transition-colors hover:bg-info-soft hover:text-info-soft-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                          {fmt(v)}
-                        </button>
-                      ) : (
-                        fmt(v)
-                      )}
-                    </td>
-                  ))}
-                  <td className={`px-3 py-1 text-right tabular-nums ${neg(sum(r.m))}`}>{fmt(sum(r.m))}</td>
-                </tr>
+      <Card flush>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="admin-sticky-col min-w-56">Account</TableHead>
+              {MONTHS.map((m) => (
+                <TableHead key={m} className="text-right">
+                  {m}
+                </TableHead>
               ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
+              <TableHead className="text-right">Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {[...groups].map(([main, groupRows]) => (
+              <Fragment key={main}>
+                <TableRow className="bg-muted/45 font-semibold hover:bg-muted/45">
+                  <TableCell className="admin-sticky-col bg-muted font-semibold">{main}</TableCell>
+                  {MONTHS.map((_, i) => (
+                    <TableCell key={i} className="text-right tabular-nums">
+                      {fmt(sum(groupRows.map((r) => r.m[i])))}
+                    </TableCell>
+                  ))}
+                  <TableCell className="text-right tabular-nums">
+                    {fmt(sum(groupRows.flatMap((r) => r.m)))}
+                  </TableCell>
+                </TableRow>
+                {groupRows.map((r) => (
+                  <TableRow key={r.sub}>
+                    <TableCell className="admin-sticky-col pl-6">{r.sub}</TableCell>
+                    {r.m.map((v, i) => (
+                      <TableCell key={i} className={`text-right tabular-nums ${neg(v)}`}>
+                        {onSave ? (
+                          <button
+                            type="button"
+                            data-edit-grid={gridId}
+                            data-main={r.main}
+                            data-sub={r.sub}
+                            data-month={i}
+                            title={`Click to edit ${r.sub} (${MONTHS[i]} ${year})`}
+                            className="inline-flex min-w-12 justify-end rounded-sm px-1 py-0.5 tabular-nums transition-colors hover:bg-info-soft hover:text-info-soft-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          >
+                            {fmt(v)}
+                          </button>
+                        ) : (
+                          fmt(v)
+                        )}
+                      </TableCell>
+                    ))}
+                    <TableCell className={`text-right font-medium tabular-nums ${neg(sum(r.m))}`}>
+                      {fmt(sum(r.m))}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </Fragment>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
     </div>
   );
 }

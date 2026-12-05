@@ -7,7 +7,7 @@ import { countCompanies, listSectors } from "@/lib/sectors";
 
 export default function Sectors() {
   return (
-    <Page title="Sectors" description="Manage the sectors companies are grouped under.">
+    <Page title="Business sectors" description="Manage the business sectors that group your companies on executive dashboards.">
       <List />
     </Page>
   );

@@ -1,5 +1,7 @@
 "use client";
 import { useActionState, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { link } from "@/lib/url";
 import {
   saveManualCogsAction,
   saveManualDailyStayAction,
@@ -54,16 +56,134 @@ function YearMonthFields({ year, month, years }: { year: number; month: number; 
   return (
     <>
       <Field label="Year">
-        <NativeSelect name="year" defaultValue={String(year)}>
+        <NativeSelect key={`year-${year}`} name="year" defaultValue={String(year)}>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </NativeSelect>
       </Field>
       <Field label="Month">
-        <NativeSelect name="month" defaultValue={String(month)}>
+        <NativeSelect key={`month-${month}`} name="month" defaultValue={String(month)}>
           {MONTHS.map((m, i) => <option key={m} value={i}>{m}</option>)}
         </NativeSelect>
       </Field>
     </>
+  );
+}
+
+export function ManualEntryContextBar({
+  tab,
+  companies,
+  selectedCompanyId,
+  branches,
+  branchId,
+  year,
+  years,
+  month,
+  showCompany,
+}: {
+  tab: string;
+  companies: CompanyOption[];
+  selectedCompanyId: number | null;
+  branches: BranchOption[];
+  branchId: number | null;
+  year: number;
+  years: number[];
+  month: number;
+  showCompany: boolean;
+}) {
+  const router = useRouter();
+
+  const navigate = (patch: Record<string, string | undefined>) => {
+    router.push(
+      link("/admin/manual-entry", {
+        tab,
+        company: selectedCompanyId ? String(selectedCompanyId) : undefined,
+        branch: branchId ? String(branchId) : undefined,
+        year: String(year),
+        month: String(month),
+        ...patch,
+      }),
+    );
+  };
+
+  return (
+    <div className="flex flex-wrap items-end gap-3 border-t pt-3 text-sm">
+      {showCompany && companies.length > 0 && (
+        <div className="space-y-1">
+          <Label htmlFor="manual-context-company" className="text-xs text-muted-foreground">
+            Company
+          </Label>
+          <NativeSelect
+            id="manual-context-company"
+            value={selectedCompanyId ? String(selectedCompanyId) : ""}
+            onChange={(e) => navigate({ company: e.target.value, branch: undefined })}
+            className="min-w-56 bg-card"
+          >
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+
+      {showCompany && selectedCompanyId && branches.length > 0 && (
+        <div className="space-y-1">
+          <Label htmlFor="manual-context-branch" className="text-xs text-muted-foreground">
+            Scope / branch
+          </Label>
+          <NativeSelect
+            id="manual-context-branch"
+            value={branchId ? String(branchId) : ""}
+            onChange={(e) => navigate({ branch: e.target.value || undefined })}
+            className="min-w-44 bg-card"
+          >
+            <option value="">Whole company</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <Label htmlFor="manual-context-year" className="text-xs text-muted-foreground">
+          Year
+        </Label>
+        <NativeSelect
+          id="manual-context-year"
+          value={String(year)}
+          onChange={(e) => navigate({ year: e.target.value })}
+          className="w-28 bg-card"
+        >
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+
+      <div className="space-y-1">
+        <Label htmlFor="manual-context-month" className="text-xs text-muted-foreground">
+          Month
+        </Label>
+        <NativeSelect
+          id="manual-context-month"
+          value={String(month)}
+          onChange={(e) => navigate({ month: e.target.value })}
+          className="w-32 bg-card"
+        >
+          {MONTHS.map((m, idx) => (
+            <option key={m} value={idx}>
+              {m}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+    </div>
   );
 }
 
@@ -74,6 +194,7 @@ export function ManualPnlForm({
   month,
   years,
   accounts,
+  currentValues = {},
 }: {
   companyId: number;
   branchId: number | null;
@@ -81,9 +202,21 @@ export function ManualPnlForm({
   month: number;
   years: number[];
   accounts: AccountOption[];
+  currentValues?: Record<string, number>;
 }) {
   const [state, action, pending] = useActionState<ManualActionState, FormData>(saveManualPnlAction, {});
+  const [selectedAccount, setSelectedAccount] = useState("");
+  const [amount, setAmount] = useState("");
+  const [autoSign, setAutoSign] = useState(true);
   const groups = [...new Set(accounts.map((a) => a.main))];
+
+  const savedValue = selectedAccount ? currentValues[selectedAccount] : undefined;
+  const amountHint =
+    selectedAccount === ""
+      ? undefined
+      : savedValue !== undefined
+        ? `Currently saved for ${MONTHS[month]} ${year}: ${fmt(savedValue, 2, 0)} QAR`
+        : `No figure saved yet for ${MONTHS[month]} ${year}`;
 
   return (
     <form action={action} className="grid gap-4">
@@ -92,7 +225,17 @@ export function ManualPnlForm({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <YearMonthFields year={year} month={month} years={years} />
         <Field label="Account (Chart of accounts)">
-          <NativeSelect name="account" required defaultValue="">
+          <NativeSelect
+            name="account"
+            required
+            value={selectedAccount}
+            onChange={(e) => {
+              const nextAccount = e.target.value;
+              setSelectedAccount(nextAccount);
+              const existing = currentValues[nextAccount];
+              setAmount(existing !== undefined ? String(autoSign ? Math.abs(existing) : existing) : "");
+            }}
+          >
             <option value="" disabled>Select account…</option>
             {groups.map((g) => (
               <optgroup key={g} label={g}>
@@ -105,13 +248,34 @@ export function ManualPnlForm({
             ))}
           </NativeSelect>
         </Field>
-        <Field label="Amount (QAR)">
-          <Input name="value" type="number" step="0.01" required placeholder="0.00" />
+        <Field label="Amount (QAR)" hint={amountHint}>
+          <Input
+            name="value"
+            type="number"
+            step="0.01"
+            required
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" name="autoSign" value="1" defaultChecked className="rounded border-input" />
+          <input
+            type="checkbox"
+            name="autoSign"
+            value="1"
+            checked={autoSign}
+            onChange={(e) => {
+              const nextAuto = e.target.checked;
+              setAutoSign(nextAuto);
+              if (savedValue !== undefined) {
+                setAmount(String(nextAuto ? Math.abs(savedValue) : savedValue));
+              }
+            }}
+            className="rounded border-input"
+          />
           Apply standard sign automatically (revenue positive, cost negative)
         </label>
         <Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save P&L figure"}</Button>

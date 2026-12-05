@@ -13,6 +13,19 @@ export const StatusBadge = ({ status }: { status: MonthStatus }) => (
   <Badge variant={status === "Submitted" ? "success" : status === "Not submitted" ? "danger" : "neutral"}>{status}</Badge>
 );
 
+export type WorkspaceTab = Section | "receivables";
+
+/** Friendly plain-English UI tab names (kept separate from lib/company-data SECTIONS so Excel template A1 headers stay unchanged). */
+export const SECTION_DISPLAY_LABELS: Record<WorkspaceTab, string> = {
+  profile: "Profile & setup",
+  pnl: "P&L",
+  budget: "Budget",
+  people: "Headcount & payroll",
+  expenses: "Operating expenses",
+  daily: "Daily takings",
+  receivables: "Receivables aging",
+};
+
 function sectionBadgeVariant(label: string): "success" | "warning" | "danger" | "neutral" {
   if (!label) return "neutral";
   if (label === "Complete") return "success";
@@ -36,16 +49,22 @@ export function CompanySectionNav({
   labels,
   branchId,
   hidden = [],
+  showReceivables = false,
   embedded = false,
 }: {
   id: number;
-  section: Section;
+  section: WorkspaceTab;
   year: number;
-  labels: Record<Section, string>;
+  labels: Partial<Record<WorkspaceTab, string>>;
   branchId: number | null;
   hidden?: Section[];
+  showReceivables?: boolean;
   embedded?: boolean;
 }) {
+  const tabs: readonly (readonly [WorkspaceTab, string])[] = [
+    ...SECTIONS.filter(([k]) => !hidden.includes(k)),
+    ...(showReceivables ? ([["receivables", "Receivables aging"]] as const) : []),
+  ];
   return (
     <nav
       aria-label="Company sections"
@@ -54,7 +73,7 @@ export function CompanySectionNav({
         !embedded && "rounded-xl border bg-card shadow-xs",
       )}
     >
-      {SECTIONS.filter(([k]) => !hidden.includes(k)).map(([k, name]) => {
+      {tabs.map(([k, name]) => {
         const active = k === section;
         const label = labels[k];
         return (
@@ -69,7 +88,7 @@ export function CompanySectionNav({
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
             )}
           >
-            <span>{name}</span>
+            <span>{SECTION_DISPLAY_LABELS[k] ?? name}</span>
             {label && <Badge variant={sectionBadgeVariant(label)}>{label}</Badge>}
           </Link>
         );

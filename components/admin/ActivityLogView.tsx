@@ -9,6 +9,7 @@ import { Input } from "@/components/admin/ui/input";
 import { NativeSelect } from "@/components/admin/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/admin/ui/table";
 import { cn } from "@/lib/cn";
+import { formatImportSectionLabel } from "@/lib/company-data";
 
 export type ActivityImportItem = {
   id: number;
@@ -108,7 +109,7 @@ export function ActivityLogView({
         </Card>
         <Card compact className="cursor-pointer transition-colors hover:border-primary/40" onClick={() => { setTab("jobs"); setStatusFilter(failedJobsCount > 0 ? "failed" : "all"); }}>
           <CardContent>
-            <div className="text-xs text-muted-foreground">System jobs &amp; edits</div>
+            <div className="text-xs text-muted-foreground">System syncs &amp; edits</div>
             <div className={cn("mt-0.5 text-2xl font-semibold tabular-nums", failedJobsCount > 0 ? "text-destructive" : "text-foreground")}>
               {failedJobsCount > 0 ? `${failedJobsCount} failed` : logs.length}
             </div>
@@ -142,7 +143,7 @@ export function ActivityLogView({
                 tab === "jobs" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              Jobs &amp; edits <Badge variant="neutral">{logs.length}</Badge>
+              System syncs &amp; edits <Badge variant="neutral">{logs.length}</Badge>
             </button>
           </div>
 
@@ -238,8 +239,12 @@ export function ActivityLogView({
                   <TableCell className="font-mono text-xs text-muted-foreground">{r.created}</TableCell>
                   <TableCell className="font-medium">{r.company}</TableCell>
                   <TableCell>
-                    <span>{r.section}</span>
-                    {r.source !== "upload" && <span className="ml-1 text-xs text-muted-foreground">({r.source})</span>}
+                    <span>{formatImportSectionLabel(r.section)}</span>
+                    {r.source !== "upload" && (
+                      <Badge variant="outline" className="ml-1.5 text-[11px] font-normal">
+                        via Email
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     {r.has_file ? (
@@ -284,7 +289,7 @@ export function ActivityLogView({
             <TableHeader>
               <TableRow>
                 <TableHead>Time</TableHead>
-                <TableHead>Job</TableHead>
+                <TableHead>Action</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Records</TableHead>
               </TableRow>

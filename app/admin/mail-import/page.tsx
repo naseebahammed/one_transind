@@ -6,9 +6,9 @@ import { checkMailNow } from "./actions";
 export default function MailImportPage() {
   return (
     <Page
-      title="Mail import"
-      description="Reports mailed to the reports mailbox, and whether each one could be read and mapped to an importer."
-      action={<form action={checkMailNow}><SaveButton pendingLabel="Checking…" showSavedState={false}>Check mail now</SaveButton></form>}
+      title="Email reports inbox"
+      description="Preview reports sent to the group mailbox. Click 'Import new emails now' to load ready files into the database."
+      action={<form action={checkMailNow}><SaveButton pendingLabel="Importing…" showSavedState={false}>Import new emails now</SaveButton></form>}
     >
       <Content />
     </Page>
@@ -30,16 +30,18 @@ async function Content() {
   const done = lines.filter((l) => l.status === "already done" && l.note === "");
   return (
     <div className="space-y-6">
-      <Section title={`Needs attention (${attention.length})`} hint="Could not be read or mapped. The mail stays unread." lines={attention} />
-      <Section title={`Waiting for the next check (${waiting.length})`} hint="Mapped, not loaded yet." lines={waiting} />
-      <Section title={`Imported (${done.length})`} hint="Loaded already." lines={done} />
+      <Section title={`Needs attention (${attention.length})`} hint="Could not be read or matched to an import rule. These emails remain unread." lines={attention} />
+      <Section title={`Ready to import (${waiting.length})`} hint="Matched to a company and report rule. Click 'Import new emails now' above to load them immediately." lines={waiting} />
+      <Section title={`Already imported (${done.length})`} hint="Loaded into the database." lines={done} />
     </div>
   );
 }
 
 function reason(l: MailImportLine) {
-  if (l.status === "no rule") return "No importer for this file yet";
-  return l.note;
+  if (l.status === "no rule") return "Unrecognized attachment — no automatic import rule matches this file yet.";
+  if (l.note === "not an .xlsx file") return "Skipped: attachment is not an Excel (.xlsx) workbook.";
+  if (l.note === "cross-check only, never loaded") return "Skipped: reference summary workbook (not imported).";
+  return l.note.replace(/\s*\(delete its app\.mail_imports row to retry\)/i, " — upload manually via Upload files if needed");
 }
 
 function Section({ title, hint, lines }: { title: string; hint: string; lines: MailImportLine[] }) {

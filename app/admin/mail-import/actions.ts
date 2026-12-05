@@ -7,5 +7,7 @@ import { runMailImport } from "@/lib/mail-import";
 export async function checkMailNow() {
   await requireAdmin("upload");
   await runMailImport(true);
+  revalidatePath("/admin");
   revalidatePath("/admin/mail-import");
+  revalidatePath("/admin/activity");
 }

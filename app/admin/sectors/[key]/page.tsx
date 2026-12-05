@@ -16,7 +16,7 @@ type Params = Promise<{ key: string }>;
 
 export default function SectorDetails({ params }: { params: Params }) {
   return (
-    <Page title="Sector" description="Rename this sector and see the companies grouped under it.">
+    <Page title="Business sector" description="Rename this sector and review the companies grouped under it.">
       <List params={params} />
     </Page>
   );
@@ -35,7 +35,7 @@ async function List({ params }: { params: Params }) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <Button asChild variant="outline" size="sm"><Link href="/admin/sectors"><ArrowLeft /> Back to sectors</Link></Button>
+        <Button asChild variant="outline" size="sm"><Link href="/admin/sectors"><ArrowLeft /> Back to business sectors</Link></Button>
         <span className="flex gap-2">
           {prevKey === undefined ? (
             <Button variant="outline" size="icon-sm" disabled><ChevronLeft /></Button>

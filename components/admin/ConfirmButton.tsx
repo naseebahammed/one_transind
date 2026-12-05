@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/admin/ui/alert-dialog";
-import { Button } from "@/components/admin/ui/button";
+import { Button, buttonVariants } from "@/components/admin/ui/button";
 
 function inferConfirmVerb(message: string): string {
   const match = /^(Delete|Remove|Clear)\b/i.exec(message.trim());
@@ -86,6 +86,7 @@ export function ConfirmButton({
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               disabled={pending}
+              className={buttonVariants({ variant: "destructive" })}
               onClick={() => {
                 setOpen(false);
                 const form = submitRef.current?.form;

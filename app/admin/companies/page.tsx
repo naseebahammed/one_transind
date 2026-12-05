@@ -10,7 +10,7 @@ type Search = Promise<{ q?: string; sector?: string; status?: string }>;
 
 export default function Companies({ searchParams }: { searchParams: Search }) {
   return (
-    <Page title="Companies" description="Manage the companies you work with." action={<Button asChild><Link href="/admin/companies/new">Add company</Link></Button>}>
+    <Page title="Companies" description="Manage group companies, branches, logos, and monthly report submissions." action={<Button asChild><Link href="/admin/companies/new">Add company</Link></Button>}>
       <List searchParams={searchParams} />
     </Page>
   );

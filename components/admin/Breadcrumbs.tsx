@@ -4,30 +4,32 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 
 const NAMES: Record<string, string> = {
-  admin: "Admin",
+  admin: "Admin home",
   companies: "Companies",
   accounts: "Chart of accounts",
-  "data-status": "Data status",
-  imports: "Import center",
-  "mail-import": "Mail import",
-  "manual-entry": "Manual data entry",
-  sectors: "Sectors",
-  "company-types": "Company types",
-  "sales-sectors": "Sales sectors",
-  employees: "Staff lists",
-  finance: "Finance overview",
+  "data-status": "Submission tracker",
+  imports: "Upload files",
+  "mail-import": "Email reports inbox",
+  "manual-entry": "Enter data manually",
+  sectors: "Business sectors",
+  "company-types": "Property & business types",
+  "sales-sectors": "ERP sales mapping",
+  employees: "HR & staff setup",
+  finance: "Group finance review",
   "al-manzil": "Al Manzil 2024 vs 2025",
-  activity: "Activity log",
-  users: "Users",
+  activity: "Upload & sync history",
+  users: "Users & permissions",
   new: "New company",
 };
 
 const SECTION_LABELS: Record<string, string> = {
+  profile: "Profile & setup",
   pnl: "P&L",
   budget: "Budget",
-  people: "People",
-  expenses: "Expenses",
-  daily: "Daily sales",
+  people: "Headcount & payroll",
+  expenses: "Operating expenses",
+  daily: "Daily takings",
+  receivables: "Receivables aging",
 };
 
 function CrumbBar({ crumbs }: { crumbs: { href: string; name: string }[] }) {
@@ -56,7 +58,7 @@ function buildBaseCrumbs(
 ): { href: string; name: string }[] {
   return parts.map((part, i) => {
     const rawHref = "/" + parts.slice(0, i + 1).join("/");
-    const href = rawHref === "/admin" ? "/admin/companies" : rawHref;
+    const href = rawHref;
     const prev = parts[i - 1];
     let name = NAMES[part];
     if (!name) {

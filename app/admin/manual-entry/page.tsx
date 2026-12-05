@@ -7,6 +7,7 @@ import {
   ManualDailyStayForm,
   ManualDailyTakingsForm,
   ManualEmployeeForm,
+  ManualEntryContextBar,
   ManualFleetVehicleForm,
   ManualFmcgForms,
   ManualLogisticsKpisForm,
@@ -60,8 +61,8 @@ type Search = Promise<{
 export default function ManualEntryPage({ searchParams }: { searchParams: Search }) {
   return (
     <Page
-      title="Manual data entry"
-      description="Add or update missing figures across every report and dashboard section without uploading spreadsheets."
+      title="Enter data manually"
+      description="Type in or update individual figures across reports and dashboards without uploading spreadsheets."
     >
       <Content searchParams={searchParams} />
     </Page>
@@ -150,62 +151,17 @@ async function Content({ searchParams }: { searchParams: Search }) {
         </div>
 
         {needsPeriodBar && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-3 text-sm">
-            {needsCompanyBar && scopedCompanies.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">Company:</span>
-                {scopedCompanies.map((c) => (
-                  <Button
-                    key={c.id}
-                    asChild
-                    size="sm"
-                    variant={selectedCompany?.id === c.id ? "secondary" : "ghost"}
-                    className="h-7 px-2.5 text-xs"
-                  >
-                    <Link href={makeUrl({ company: String(c.id), branch: undefined })}>{c.name}</Link>
-                  </Button>
-                ))}
-              </div>
-            )}
-
-            {needsCompanyBar && selectedCompany && branches.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">Scope:</span>
-                <Button asChild size="sm" variant={branchId === null ? "secondary" : "ghost"} className="h-7 px-2.5 text-xs">
-                  <Link href={makeUrl({ branch: undefined })}>Whole company</Link>
-                </Button>
-                {branches.map((b) => (
-                  <Button
-                    key={b.id}
-                    asChild
-                    size="sm"
-                    variant={branchId === b.id ? "secondary" : "ghost"}
-                    className="h-7 px-2.5 text-xs"
-                  >
-                    <Link href={makeUrl({ branch: String(b.id) })}>{b.name}</Link>
-                  </Button>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Year:</span>
-              {years.map((y) => (
-                <Button key={y} asChild size="sm" variant={year === y ? "secondary" : "ghost"} className="h-7 px-2 text-xs">
-                  <Link href={makeUrl({ year: String(y) })}>{y}</Link>
-                </Button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-xs font-medium text-muted-foreground">Month:</span>
-              {MONTHS.map((m, i) => (
-                <Button key={m} asChild size="sm" variant={month === i ? "secondary" : "ghost"} className="h-7 px-2 text-xs">
-                  <Link href={makeUrl({ month: String(i) })}>{m}</Link>
-                </Button>
-              ))}
-            </div>
-          </div>
+          <ManualEntryContextBar
+            tab={tab}
+            companies={scopedCompanies.map((c) => ({ id: c.id, name: c.name }))}
+            selectedCompanyId={selectedCompany?.id ?? null}
+            branches={branches.map((b) => ({ id: b.id, name: b.name }))}
+            branchId={branchId}
+            year={year}
+            years={years}
+            month={month}
+            showCompany={needsCompanyBar}
+          />
         )}
       </Card>
 
@@ -280,12 +236,14 @@ async function PnlTab({
         </CardHeader>
         <CardContent>
           <ManualPnlForm
+            key={`${company.id}-${branchId ?? "all"}-${year}-${month}-${monthRows.length}`}
             companyId={company.id}
             branchId={branchId}
             year={year}
             month={month}
             years={years}
             accounts={accounts.map((a) => ({ main: a.main, sub: a.sub, normal_sign: a.normal_sign }))}
+            currentValues={Object.fromEntries(monthRows.map((r) => [`${r.main}|${r.line}`, r.value]))}
           />
         </CardContent>
       </Card>

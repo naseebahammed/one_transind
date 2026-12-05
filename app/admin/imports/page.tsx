@@ -5,26 +5,28 @@ import { Button } from "@/components/admin/ui/button";
 import { listCompanies } from "@/lib/companies";
 import { listSectors } from "@/lib/sectors";
 
-export default function ImportsPage() {
+type Search = Promise<{ company?: string; type?: string; tab?: string }>;
+
+export default function ImportsPage({ searchParams }: { searchParams: Search }) {
   return (
     <Page
-      title="Import center"
+      title="Upload files"
       description="Upload Excel and CSV workbooks for companies, finance, retail, logistics, and HR in one place."
       action={
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm"><Link href="/admin/data-status">Data status</Link></Button>
-          <Button asChild variant="outline" size="sm"><Link href="/admin/manual-entry">Manual data entry</Link></Button>
-          <Button asChild variant="outline" size="sm"><Link href="/admin/activity">Activity log</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link href="/admin/data-status">Submission tracker</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link href="/admin/manual-entry">Enter data manually</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link href="/admin/activity">Upload &amp; sync history</Link></Button>
         </div>
       }
     >
-      <Body />
+      <Body searchParams={searchParams} />
     </Page>
   );
 }
 
-async function Body() {
-  const [companies, sectors] = await Promise.all([listCompanies(), listSectors()]);
+async function Body({ searchParams }: { searchParams: Search }) {
+  const [params, companies, sectors] = await Promise.all([searchParams, listCompanies(), listSectors()]);
   const sectorMap = new Map(sectors);
   const active = companies
     .filter((c) => c.active && !c.hidden)
@@ -36,5 +38,12 @@ async function Body() {
     }))
     .sort((a, b) => a.sectorName.localeCompare(b.sectorName) || a.name.localeCompare(b.name));
 
-  return <ImportCenter companies={active} />;
+  return (
+    <ImportCenter
+      companies={active}
+      initialCompanyId={params.company}
+      initialReportType={params.type}
+      initialTab={params.tab}
+    />
+  );
 }

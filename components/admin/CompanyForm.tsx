@@ -110,7 +110,7 @@ export function CompanyForm({ company, sectors, propertyTypes }: { company?: Com
               </div>
             </Field>
             <Field id="erpCode" label="ERP code"><Input id="erpCode" name="erpCode" maxLength={20} defaultValue={company?.erp_code} /></Field>
-            <Field id="propertyType" label="Company type">
+            <Field id="propertyType" label="Property / business type">
               <div className="relative">
                 <Home className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Select name="propertyType" value={propertyType} onValueChange={setPropertyType}>
@@ -125,10 +125,7 @@ export function CompanyForm({ company, sectors, propertyTypes }: { company?: Com
               <h3 className="pb-2 text-sm font-medium mb-0!">Real estate details</h3>
               <div className="flex flex-wrap items-end gap-3">
                 <Field id="totalRooms" label={propertyType === "villa" ? "Number of villas" : "Total number of rooms"}>
-                  <div className="flex gap-2">
-                    <IconInput id="totalRooms" name="totalRooms" icon={Hash} type="number" min={0} defaultValue={company?.total_rooms ?? 0} className="w-40" />
-                    <Button type="submit" variant="outline" size="sm" disabled={pending}>Save</Button>
-                  </div>
+                  <IconInput id="totalRooms" name="totalRooms" icon={Hash} type="number" min={0} defaultValue={company?.total_rooms ?? 0} className="w-44" />
                 </Field>
               </div>
               <RoomTypesField initial={company?.room_types ?? []} />

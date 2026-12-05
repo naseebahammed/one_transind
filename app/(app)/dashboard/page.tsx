@@ -229,6 +229,9 @@ async function Content({ searchParams }: { searchParams: Params }) {
     parsePath(p)[0] === SECTOR.trading ? getDrill(o.month, "p", []) : Promise.resolve([] as DrillRow[]),
   );
 
+  // If the awaits below throw first, these would be orphaned and crash as unhandled rejections; the child components still see the real error.
+  for (const promise of [reportsPromise, staffPromise, logisticsPromise, arPromise, erpDrillPromise]) promise.catch(() => {});
+
   const [
     language,
     { p, all },

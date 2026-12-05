@@ -14,7 +14,7 @@ export async function refreshAndWarmSalesCache() {
   updateTag(REPORTS_CACHE_TAG);
   const { ok, failed, durationMs } = await warmSalesCache();
   await addLog(`Warmed sales & report caches (${ok} ok${failed ? `, ${failed} failed` : ""}, ${(durationMs / 1000).toFixed(1)}s)`, failed === 0, ok);
-  for (const p of ["/dashboard", "/sales", "/trading", "/customers", "/logistics", "/admin/data-status", "/admin/activity"]) {
+  for (const p of ["/dashboard", "/sales", "/trading", "/customers", "/logistics", "/admin", "/admin/data-status", "/admin/activity"]) {
     revalidatePath(p);
   }
 }

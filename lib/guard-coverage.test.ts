@@ -256,3 +256,27 @@ test("auth.ts passes a config object to NextAuth so proxy.ts exports a synchrono
   const authText = readFileSync(join(ROOT_DIR, "auth.ts"), "utf8");
   assert.match(authText, /NextAuth\(\s*\{/, "NextAuth must receive an object so auth((req) => ...) in proxy.ts returns a function, not a Promise");
 });
+
+test("server modules never import lowercase helper functions from use-client modules", () => {
+  const uiFiles = [...walkFiles(APP_DIR), ...walkFiles(join(ROOT_DIR, "components"))];
+  const violations: string[] = [];
+  for (const file of uiFiles) {
+    const text = readFileSync(file, "utf8");
+    if (hasDirective(text, "use client") || hasDirective(text, "use server")) continue;
+    for (const match of text.matchAll(/\bimport\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g)) {
+      const target = resolveLocalModule(file, match[2]);
+      if (!target || !hasDirective(readFileSync(target, "utf8"), "use client")) continue;
+      const specifiers = match[1]
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part && !part.startsWith("type "));
+      for (const spec of specifiers) {
+        const importedName = spec.split(/\s+as\s+/)[0].trim();
+        if (/^[a-z]/.test(importedName)) {
+          violations.push(`${relative(ROOT_DIR, file)} imports client helper "${importedName}" from ${relative(ROOT_DIR, target)}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `Server modules calling client helpers: ${violations.join("; ")}`);
+});

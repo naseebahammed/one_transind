@@ -8,8 +8,8 @@ export function AddCompanyTypeForm() {
   const [state, action, pending] = useActionState(addPropertyType, {} as PropertyTypeState);
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
-      <Input name="name" required maxLength={60} placeholder="New company type name" aria-label="New company type name" className="max-w-xs" />
-      <Button type="submit" disabled={pending}>Add company type</Button>
+      <Input name="name" required maxLength={60} placeholder="New property or business type (e.g. Hotel, Retail)" aria-label="New property or business type" className="max-w-sm" />
+      <Button type="submit" disabled={pending}>Add type</Button>
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
     </form>
   );

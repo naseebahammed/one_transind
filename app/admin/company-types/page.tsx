@@ -9,7 +9,7 @@ import { deletePropertyType, renamePropertyType } from "./actions";
 
 export default function CompanyTypes() {
   return (
-    <Page title="Company types" description="Manage the property types companies can be tagged with.">
+    <Page title="Property & business types" description="Manage property and business classifications (such as Hotel, Villa, or Commercial) assigned to companies.">
       <List />
     </Page>
   );
@@ -39,13 +39,13 @@ async function List() {
                 <TableCell className="text-right">
                   <form action={deletePropertyType}>
                     <input type="hidden" name="key" value={key} />
-                    <ConfirmButton variant="destructive" size="sm" disabled={used > 0} title={used ? "Move or delete its companies first" : undefined} message={`Delete company type ${name}?`}>Delete</ConfirmButton>
+                    <ConfirmButton variant="destructive" size="sm" disabled={used > 0} title={used ? "Reassign or remove companies using this type first" : undefined} message={`Delete property/business type ${name}?`}>Delete</ConfirmButton>
                   </form>
                 </TableCell>
               </TableRow>
             );
           })}
-          {!rows.length && <TableRow><TableCell colSpan={3} className="h-24 text-center text-muted-foreground">No company types yet.</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={3} className="h-24 text-center text-muted-foreground">No property or business types yet.</TableCell></TableRow>}
         </TableBody>
       </Table>
     </>
