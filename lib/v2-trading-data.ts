@@ -98,7 +98,7 @@ async function loadItemDailyRates(): Promise<Map<string, number>> {
 export async function loadV2OtherData(): Promise<OtherData> {
   "use cache";
   cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
-  cacheLife("minutes");
+  cacheLife("hours");
 
   const base = await readBundledJson<OtherData>("other.json");
   const sources: NonNullable<OtherData["sources"]> = {
@@ -406,7 +406,7 @@ export async function loadV2OtherData(): Promise<OtherData> {
 export async function loadV2SalesData(): Promise<SalesData> {
   "use cache";
   cacheTag(SALES_ERP_CACHE_TAG);
-  cacheLife("minutes");
+  cacheLife("hours");
 
   let raw: string;
   if (process.env.V2_SALES_DIR) {
@@ -787,7 +787,7 @@ function resolveBudgetBrand(erpBrand: string, budgetSet: Map<string, string>, ot
 export async function loadV2FinData(): Promise<FinData> {
   "use cache";
   cacheTag(BRAND_BUDGET_CACHE_TAG, SALES_ERP_CACHE_TAG);
-  cacheLife("minutes");
+  cacheLife("hours");
 
   const base = await readBundledJson<FinData>("fin.json");
   const sources: NonNullable<FinData["sources"]> = {
@@ -993,7 +993,7 @@ export async function loadV2FinData(): Promise<FinData> {
 export async function loadV2SupplierPayablesData(): Promise<SupplierPayablesData> {
   "use cache";
   cacheTag(SUPPLIER_AGEING_CACHE_TAG);
-  cacheLife("minutes");
+  cacheLife("hours");
 
   try {
     const { rows } = await pg.query<SupplierPayableRow & { asOf: string }>(

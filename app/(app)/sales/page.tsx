@@ -225,8 +225,23 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const showGroup = groupMode && !dept && !groupSector;
   const otherSector = groupMode && !dept && groupSector !== "" && groupSector !== SECTOR.trading; // a non-Trading sector: its companies' reported revenue, no ERP
 
-  const [o, allDepartments, groupSectors, groupCompanies, earlyHist] = await Promise.all([
-    getOverview(true),
+  const now = currentCalendarPeriod();
+  const overviewPromise = getOverview(true);
+  const yearInfoPromise = overviewPromise.then((ov) => {
+    const topYear = Math.max(now.year, ov.year);
+    const yearList = [topYear - 2, topYear - 1, topYear];
+    const year = yearList.find((y) => String(y) === rawYear) ?? now.year;
+    return { o: ov, yearList, year, years: [year - 2, year - 1, year] };
+  });
+
+  // Start subsidiary revenue, budget, and target queries immediately off overviewPromise instead of waiting for every department/monthly query first.
+  const groupRowsPromise = groupMode ? yearInfoPromise.then(({ years }) => listSubsidiaryMonthlyRevenue(years)) : Promise.resolve([]);
+  const groupBudgetPromise = showGroup ? yearInfoPromise.then(({ year }) => listSubsidiaryMonthlyBudgetRevenue(year)) : Promise.resolve([]);
+  const deptTargetsPromise = otherSector ? Promise.resolve([]) : yearInfoPromise.then(({ year }) => listEffectiveDepartmentTargets(year));
+  for (const promise of [groupRowsPromise, groupBudgetPromise, deptTargetsPromise]) promise.catch(() => {});
+
+  const [{ o, yearList, year, years }, allDepartments, groupSectors, groupCompanies, earlyHist] = await Promise.all([
+    yearInfoPromise,
     otherSector ? Promise.resolve([]) : getSalesSectors(),
     groupMode ? listSectors().then((all) => all.filter(([key]) => key !== SECTOR.holding)) : Promise.resolve([] as [string, string][]),
     groupMode ? listCompanies().then((all) => all.filter((c) => c.sector !== SECTOR.holding)) : Promise.resolve([]),
@@ -238,11 +253,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const sectorCodes = sector ? sectors.map((d) => d.key) : [];
   if (sector && !sectors.length) return <p className="empty">No departments are assigned to this sector yet. Assign them in Admin → Sales sectors.</p>; // else the empty list would mean "all"
 
-  const now = currentCalendarPeriod();
-  const topYear = Math.max(now.year, o.year);
-  const yearList = [topYear - 2, topYear - 1, topYear];
-  const year = yearList.find((y) => String(y) === rawYear) ?? now.year;
-  const years = [year - 2, year - 1, year];
   const maxMonth = year === now.year ? now.month : 11; // months up to the current calendar month in the current year
   const rawM = Number(m);
   const allMonths = m === "all";
@@ -258,9 +268,9 @@ async function Content({ searchParams }: { searchParams: Params }) {
   // On the "All" view the cards, chart and targets use the group figures; a sector or department page stays ERP-only.
   const [hist, groupRows, groupBudget, deptTargets] = await Promise.all([
     earlyHist ? Promise.resolve(earlyHist) : getMonthly(dept ? [dept] : sectorCodes, true),
-    groupMode ? listSubsidiaryMonthlyRevenue(years) : Promise.resolve([]),
-    showGroup ? listSubsidiaryMonthlyBudgetRevenue(year) : Promise.resolve([]),
-    otherSector ? Promise.resolve([]) : listEffectiveDepartmentTargets(year),
+    groupRowsPromise,
+    groupBudgetPromise,
+    deptTargetsPromise,
   ]);
 
   const erpAt = (y: number, i: number) => hist.find((h) => h.year === y && h.month === i + 1)?.value ?? 0;

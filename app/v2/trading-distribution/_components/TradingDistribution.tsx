@@ -70,43 +70,60 @@ const NAV_CATEGORIES: NavCategory[] = [
 
 const SALES_TABS = new Set<TabId>(["overview", "brand", "item", "cust", "sman", "ret", "alert", "dts"]);
 
-interface LoadedPayload {
+type DataKey = "sales" | "other" | "fin" | "payables";
+
+const DATA_URLS: Record<DataKey, string> = {
+  sales: "/v2/data/sales.json",
+  other: "/v2/data/other.json",
+  fin: "/v2/data/fin.json",
+  payables: "/v2/data/supplier-payables.json",
+};
+
+interface DataTypeMap {
   sales: SalesData;
   other: OtherData;
   fin: FinData;
   payables: SupplierPayablesData;
 }
 
-let cachedPromise: Promise<LoadedPayload> | null = null;
+const inflightPromises = new Map<DataKey, Promise<unknown>>();
 
-function loadAllData(): Promise<LoadedPayload> {
-  cachedPromise ??= (async () => {
-    const [salesRes, otherRes, finRes, payablesRes] = await Promise.all([
-      fetch("/v2/data/sales.json"),
-      fetch("/v2/data/other.json"),
-      fetch("/v2/data/fin.json"),
-      fetch("/v2/data/supplier-payables.json"),
-    ]);
-    if (!salesRes.ok) throw new Error(`sales.json: HTTP ${salesRes.status}`);
-    if (!otherRes.ok) throw new Error(`other.json: HTTP ${otherRes.status}`);
-    if (!finRes.ok) throw new Error(`fin.json: HTTP ${finRes.status}`);
-    if (!payablesRes.ok) throw new Error(`supplier-payables.json: HTTP ${payablesRes.status}`);
-    const [sales, other, fin, payables] = (await Promise.all([
-      salesRes.json(),
-      otherRes.json(),
-      finRes.json(),
-      payablesRes.json(),
-    ])) as [SalesData, OtherData, FinData, SupplierPayablesData];
-    return { sales, other, fin, payables };
+function fetchDataset<K extends DataKey>(key: K): Promise<DataTypeMap[K]> {
+  const existing = inflightPromises.get(key) as Promise<DataTypeMap[K]> | undefined;
+  if (existing) return existing;
+  const promise = (async () => {
+    const response = await fetch(DATA_URLS[key]);
+    if (!response.ok) throw new Error(`${key}.json: HTTP ${response.status}`);
+    return (await response.json()) as DataTypeMap[K];
   })();
-  cachedPromise.catch(() => {
-    cachedPromise = null;
+  inflightPromises.set(key, promise);
+  promise.catch(() => {
+    inflightPromises.delete(key);
   });
-  return cachedPromise;
+  return promise;
+}
+
+function requiredDatasetsForTab(tab: TabId): DataKey[] {
+  if (SALES_TABS.has(tab)) return ["sales"];
+  if (tab === "budget") return ["fin", "sales"];
+  if (tab === "oi" || tab === "rebate") return ["fin"];
+  if (tab === "supplier") return ["payables"];
+  if (tab === "ttd") return ["other", "sales"];
+  return ["other"];
+}
+
+function datasetsForCategory(categoryId: CategoryId): DataKey[] {
+  if (categoryId === "sales") return ["sales"];
+  if (categoryId === "finance") return ["fin"];
+  if (categoryId === "ar_ap") return ["other", "payables"];
+  return ["other"];
 }
 
 export function TradingDistribution() {
-  const [data, setData] = useState<LoadedPayload | null>(null);
+  const [sales, setSales] = useState<SalesData | null>(null);
+  const [other, setOther] = useState<OtherData | null>(null);
+  const [fin, setFin] = useState<FinData | null>(null);
+  const [payables, setPayables] = useState<SupplierPayablesData | null>(null);
   const [error, setError] = useState<string>("");
   const [tab, setTab] = useState<TabId>("overview");
   const [lastTabByCategory, setLastTabByCategory] = useState<Partial<Record<CategoryId, TabId>>>({});
@@ -124,6 +141,7 @@ export function TradingDistribution() {
     NAV_CATEGORIES.find((cat) => cat.tabs.some(([id]) => id === tab)) ?? NAV_CATEGORIES[0];
 
   function selectTab(nextTab: TabId, catId: CategoryId) {
+    setError("");
     setTab(nextTab);
     setLastTabByCategory((prev) => ({ ...prev, [catId]: nextTab }));
   }
@@ -134,36 +152,75 @@ export function TradingDistribution() {
     selectTab(target, cat.id);
   }
 
+  function warmCategory(categoryId: CategoryId) {
+    for (const key of datasetsForCategory(categoryId)) {
+      void fetchDataset(key).catch(() => undefined);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
-    loadAllData()
-      .then((payload) => {
-        if (cancelled) return;
-        setData(payload);
-        setFilters({
-          from: 0,
-          to: Math.max(0, payload.sales.months.length - 1),
-          op: -1,
-          ch: -1,
-          st: -1,
-          it: -1,
-          brand: -1,
+    const needed = requiredDatasetsForTab(tab);
+
+    if (needed.includes("sales") && !sales) {
+      fetchDataset("sales")
+        .then((loadedSales) => {
+          if (cancelled) return;
+          setSales(loadedSales);
+          setFilters((prev) => ({
+            ...prev,
+            from: 0,
+            to: Math.max(0, loadedSales.months.length - 1),
+          }));
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : "unknown error");
         });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : "unknown error");
-      });
+    }
+
+    if ((needed.includes("fin") || tab === "overview" || tab === "brand") && !fin) {
+      fetchDataset("fin")
+        .then((loadedFin) => {
+          if (!cancelled) setFin(loadedFin);
+        })
+        .catch((err) => {
+          if (!cancelled && needed.includes("fin")) {
+            setError(err instanceof Error ? err.message : "unknown error");
+          }
+        });
+    }
+
+    if (needed.includes("other") && !other) {
+      fetchDataset("other")
+        .then((loadedOther) => {
+          if (!cancelled) setOther(loadedOther);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : "unknown error");
+        });
+    }
+
+    if (needed.includes("payables") && !payables) {
+      fetchDataset("payables")
+        .then((loadedPayables) => {
+          if (!cancelled) setPayables(loadedPayables);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : "unknown error");
+        });
+    }
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tab, sales, fin, other, payables]);
 
   function resetFilters() {
-    if (!data) return;
+    if (!sales) return;
     setFilters({
       from: 0,
-      to: Math.max(0, data.sales.months.length - 1),
+      to: Math.max(0, sales.months.length - 1),
       op: -1,
       ch: -1,
       st: -1,
@@ -171,6 +228,9 @@ export function TradingDistribution() {
       brand: -1,
     });
   }
+
+  const loadedMap: Record<DataKey, unknown> = { sales, other, fin, payables };
+  const tabReady = requiredDatasetsForTab(tab).every((key) => loadedMap[key] !== null);
 
   return (
     <div className="v2td">
@@ -181,20 +241,52 @@ export function TradingDistribution() {
           </Link>
           <h1>Trading &amp; Distribution Dashboard</h1>
         </div>
-        {data && (
+        {(sales || other) && (
           <div className="v2td-sub">
             <span className="v2td-pill">
               <span className="v2td-dot" />
               Live DB connected
             </span>
-            <span>Sales to {formatDmy(data.sales.lastDate)}</span>
-            {data.other.arDate && <span>· AR {formatDmy(data.other.arDate)}</span>}
-            {data.other.stockDate && <span>· Stock {formatDmy(data.other.stockDate)}</span>}
+            {sales && <span>Sales to {formatDmy(sales.lastDate)}</span>}
+            {other?.arDate && <span>· AR {formatDmy(other.arDate)}</span>}
+            {other?.stockDate && <span>· Stock {formatDmy(other.stockDate)}</span>}
           </div>
         )}
       </header>
 
-      {!data && !error && <p style={{ padding: 30, color: "#6b7686" }}>Loading data…</p>}
+      <div className="v2td-nav-wrap">
+        <nav className="v2td-catbar" aria-label="Dashboard categories">
+          {NAV_CATEGORIES.map((cat) => {
+            const isActive = cat.id === activeCategory.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                className={isActive ? "on" : undefined}
+                onMouseEnter={() => warmCategory(cat.id)}
+                onFocus={() => warmCategory(cat.id)}
+                onClick={() => selectCategory(cat)}
+              >
+                <span>{cat.label}</span>
+                <span className="v2td-cat-count">{cat.tabs.length}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <nav className="v2td-subbar" aria-label={`${activeCategory.label} views`}>
+          {activeCategory.tabs.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id ? "on" : undefined}
+              onClick={() => selectTab(id, activeCategory.id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {error && (
         <div
@@ -210,73 +302,43 @@ export function TradingDistribution() {
         </div>
       )}
 
-      {data && (
+      {!tabReady && !error && <p style={{ padding: 30, color: "#6b7686" }}>Loading data…</p>}
+
+      {tabReady && (
         <>
-          <div className="v2td-nav-wrap">
-            <nav className="v2td-catbar" aria-label="Dashboard categories">
-              {NAV_CATEGORIES.map((cat) => {
-                const isActive = cat.id === activeCategory.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    className={isActive ? "on" : undefined}
-                    onClick={() => selectCategory(cat)}
-                  >
-                    <span>{cat.label}</span>
-                    <span className="v2td-cat-count">{cat.tabs.length}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <nav className="v2td-subbar" aria-label={`${activeCategory.label} views`}>
-              {activeCategory.tabs.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={tab === id ? "on" : undefined}
-                  onClick={() => selectTab(id, activeCategory.id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          {SALES_TABS.has(tab) && (
-            <FilterBar sales={data.sales} filters={filters} onChange={setFilters} onReset={resetFilters} />
+          {sales && SALES_TABS.has(tab) && (
+            <FilterBar sales={sales} filters={filters} onChange={setFilters} onReset={resetFilters} />
           )}
 
           <main>
-            {tab === "overview" && (
-              <OverviewTab sales={data.sales} filters={filters} currentMonth={data.fin.currentMonth} />
+            {tab === "overview" && sales && (
+              <OverviewTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
             )}
-            {tab === "brand" && (
-              <BrandTab sales={data.sales} filters={filters} currentMonth={data.fin.currentMonth} />
+            {tab === "brand" && sales && (
+              <BrandTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
             )}
-            {tab === "item" && <ItemTab sales={data.sales} filters={filters} />}
-            {tab === "cust" && <CustomerTab sales={data.sales} filters={filters} />}
-            {tab === "sman" && <SalesmanTab key="sman" sales={data.sales} filters={filters} fixedOp={-1} />}
-            {tab === "dts" && (
+            {tab === "item" && sales && <ItemTab sales={sales} filters={filters} />}
+            {tab === "cust" && sales && <CustomerTab sales={sales} filters={filters} />}
+            {tab === "sman" && sales && <SalesmanTab key="sman" sales={sales} filters={filters} fixedOp={-1} />}
+            {tab === "dts" && sales && (
               <SalesmanTab
                 key="dts"
-                sales={data.sales}
+                sales={sales}
                 filters={filters}
-                fixedOp={data.sales.dims.op.indexOf("DTS")}
+                fixedOp={sales.dims.op.indexOf("DTS")}
               />
             )}
-            {tab === "ret" && <ReturnsTab sales={data.sales} filters={filters} />}
-            {tab === "alert" && <ReturnAlertsTab sales={data.sales} filters={filters} />}
-            {tab === "budget" && <BudgetTab fin={data.fin} sales={data.sales} />}
-            {tab === "oi" && <OtherIncomeTab fin={data.fin} />}
-            {tab === "rebate" && <RebatesTab fin={data.fin} />}
-            {tab === "stock" && <StockAgeingTab other={data.other} />}
-            {tab === "stockpos" && <StockPositionTab other={data.other} />}
-            {tab === "ar" && <ArAgeingTab other={data.other} />}
-            {tab === "ttd" && <TtdTrucksTab other={data.other} sales={data.sales} />}
-            {tab === "fleet" && <FleetOverviewTab other={data.other} />}
-            {tab === "supplier" && <SupplierPayablesTab payables={data.payables} />}
+            {tab === "ret" && sales && <ReturnsTab sales={sales} filters={filters} />}
+            {tab === "alert" && sales && <ReturnAlertsTab sales={sales} filters={filters} />}
+            {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
+            {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
+            {tab === "rebate" && fin && <RebatesTab fin={fin} />}
+            {tab === "stock" && other && <StockAgeingTab other={other} />}
+            {tab === "stockpos" && other && <StockPositionTab other={other} />}
+            {tab === "ar" && other && <ArAgeingTab other={other} />}
+            {tab === "ttd" && other && sales && <TtdTrucksTab other={other} sales={sales} />}
+            {tab === "fleet" && other && <FleetOverviewTab other={other} />}
+            {tab === "supplier" && payables && <SupplierPayablesTab payables={payables} />}
           </main>
         </>
       )}

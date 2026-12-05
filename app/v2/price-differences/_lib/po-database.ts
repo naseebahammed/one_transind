@@ -1,4 +1,6 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { Pool } from "pg";
+import { SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
 import type { PriceDifferenceLine } from "./price-differences";
 
 if (typeof window !== "undefined") {
@@ -26,20 +28,29 @@ const g = globalThis as unknown as { _poPg?: Pool };
 function poPool(): Pool | null {
   const config = poDatabaseConfig();
   if (!config) return null;
-  return (g._poPg ??= new Pool({
-    ...config,
-    max: 3,
-    connectionTimeoutMillis: 10_000,
-    idleTimeoutMillis: 30_000,
-    statement_timeout: 30_000,
-    options: "-c default_transaction_read_only=on", // a second guard: this app never writes to the PO database
-  }));
+  if (!g._poPg) {
+    const pool = new Pool({
+      ...config,
+      max: 3,
+      connectionTimeoutMillis: 10_000,
+      idleTimeoutMillis: 30_000,
+      statement_timeout: 30_000,
+      keepAlive: true,
+      options: "-c default_transaction_read_only=on", // a second guard: this app never writes to the PO database
+    });
+    pool.on("error", (error) => console.error("[po-pg] idle connection error:", error.message));
+    g._poPg = pool;
+  }
+  return g._poPg;
 }
 
 export const SINCE_DAYS = 60;
 
 /** Lines reported with a price reason in the last SINCE_DAYS days, with the customer, LPO number and both prices. Null when the PO database is not configured. */
 export async function loadPriceDifferenceLines(): Promise<PriceDifferenceLine[] | null> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("minutes");
   const pool = poPool();
   if (!pool) return null;
   const { rows } = await pool.query<PriceDifferenceLine>(
