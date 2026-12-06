@@ -258,6 +258,7 @@ export type TabId =
   | "rebate"
   | "stock"
   | "stockpos"
+  | "currentstock"
   | "ar"
   | "ttd"
   | "fleet"

@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { CurrentStockData } from "@/lib/current-stock";
 import { formatDmy } from "../_lib/format";
 import type { FinData, GlobalFilters, OtherData, SalesData, SupplierPayablesData, TabId } from "../_lib/types";
 import { FilterBar } from "./FilterBar";
+import { CurrentStockTab } from "./tabs/CurrentStockTab";
 import { BudgetTab, OtherIncomeTab, RebatesTab, SupplierPayablesTab } from "./tabs/FinanceTabs";
 import { ArAgeingTab, FleetOverviewTab, StockAgeingTab, StockPositionTab, TtdTrucksTab } from "./tabs/OperationsTabs";
 import { BrandTab, CustomerTab, ItemTab, OverviewTab, ReturnAlertsTab, ReturnsTab, SalesmanTab } from "./tabs/SalesTabs";
@@ -48,6 +50,7 @@ const NAV_CATEGORIES: NavCategory[] = [
     tabs: [
       ["stock", "Stock Ageing"],
       ["stockpos", "Stock Position"],
+      ["currentstock", "Current Stock"],
     ],
   },
   {
@@ -70,13 +73,14 @@ const NAV_CATEGORIES: NavCategory[] = [
 
 const SALES_TABS = new Set<TabId>(["overview", "brand", "item", "cust", "sman", "ret", "alert", "dts"]);
 
-type DataKey = "sales" | "other" | "fin" | "payables";
+type DataKey = "sales" | "other" | "fin" | "payables" | "currentStock";
 
 const DATA_URLS: Record<DataKey, string> = {
   sales: "/v2/data/sales.json",
   other: "/v2/data/other.json",
   fin: "/v2/data/fin.json",
   payables: "/v2/data/supplier-payables.json",
+  currentStock: "/v2/data/current-stock.json",
 };
 
 interface DataTypeMap {
@@ -84,6 +88,7 @@ interface DataTypeMap {
   other: OtherData;
   fin: FinData;
   payables: SupplierPayablesData;
+  currentStock: CurrentStockData;
 }
 
 const inflightPromises = new Map<DataKey, Promise<unknown>>();
@@ -93,7 +98,10 @@ function fetchDataset<K extends DataKey>(key: K): Promise<DataTypeMap[K]> {
   if (existing) return existing;
   const promise = (async () => {
     const response = await fetch(DATA_URLS[key]);
-    if (!response.ok) throw new Error(`${key}.json: HTTP ${response.status}`);
+    if (!response.ok) {
+      const detail = response.status === 503 ? await response.text() : ""; // 503 carries a readable reason, e.g. a database that is not configured
+      throw new Error(`${key}.json: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
+    }
     return (await response.json()) as DataTypeMap[K];
   })();
   inflightPromises.set(key, promise);
@@ -108,6 +116,7 @@ function requiredDatasetsForTab(tab: TabId): DataKey[] {
   if (tab === "budget") return ["fin", "sales"];
   if (tab === "oi" || tab === "rebate") return ["fin"];
   if (tab === "supplier") return ["payables"];
+  if (tab === "currentstock") return ["currentStock"];
   if (tab === "ttd") return ["other", "sales"];
   return ["other"];
 }
@@ -124,6 +133,7 @@ export function TradingDistribution() {
   const [other, setOther] = useState<OtherData | null>(null);
   const [fin, setFin] = useState<FinData | null>(null);
   const [payables, setPayables] = useState<SupplierPayablesData | null>(null);
+  const [currentStock, setCurrentStock] = useState<CurrentStockData | null>(null);
   const [error, setError] = useState<string>("");
   const [tab, setTab] = useState<TabId>("overview");
   const [lastTabByCategory, setLastTabByCategory] = useState<Partial<Record<CategoryId, TabId>>>({});
@@ -211,10 +221,20 @@ export function TradingDistribution() {
         });
     }
 
+    if (needed.includes("currentStock") && !currentStock) {
+      fetchDataset("currentStock")
+        .then((loadedStock) => {
+          if (!cancelled) setCurrentStock(loadedStock);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : "unknown error");
+        });
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [tab, sales, fin, other, payables]);
+  }, [tab, sales, fin, other, payables, currentStock]);
 
   function resetFilters() {
     if (!sales) return;
@@ -229,7 +249,7 @@ export function TradingDistribution() {
     });
   }
 
-  const loadedMap: Record<DataKey, unknown> = { sales, other, fin, payables };
+  const loadedMap: Record<DataKey, unknown> = { sales, other, fin, payables, currentStock };
   const tabReady = requiredDatasetsForTab(tab).every((key) => loadedMap[key] !== null);
 
   return (
@@ -335,6 +355,7 @@ export function TradingDistribution() {
             {tab === "rebate" && fin && <RebatesTab fin={fin} />}
             {tab === "stock" && other && <StockAgeingTab other={other} />}
             {tab === "stockpos" && other && <StockPositionTab other={other} />}
+            {tab === "currentstock" && currentStock && <CurrentStockTab data={currentStock} />}
             {tab === "ar" && other && <ArAgeingTab other={other} />}
             {tab === "ttd" && other && sales && <TtdTrucksTab other={other} sales={sales} />}
             {tab === "fleet" && other && <FleetOverviewTab other={other} />}
