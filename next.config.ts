@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   allowedDevOrigins: ["192.168.*.*"], // lets other machines on the LAN load the dev server by IP
   cacheComponents: true,
+  cacheMaxMemorySize: 200 * 1024 * 1024, // default 50 MB evicts large v2 JSON payloads alongside warmed ERP caches
   partialPrefetching: true,
   experimental: { serverActions: { bodySizeLimit: "8mb" } }, // company file uploads are capped at 7 MB
   async headers() {

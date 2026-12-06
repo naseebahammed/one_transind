@@ -26,6 +26,18 @@ import { getComputedSalesIndicators, listEffectiveDepartmentTargets } from "@/li
 import { getSalesSectors } from "@/lib/sales-sectors";
 import { listSalesDepartmentTargets, listSalesSectorIndicators } from "@/lib/sales-targets";
 import { listSectors } from "@/lib/sectors";
+import {
+  loadV2ArAgeingPayload,
+  loadV2FinPayload,
+  loadV2FleetOperationsPayload,
+  loadV2SalesCorePayload,
+  loadV2SalesCustomersPayload,
+  loadV2SalesItemsPayload,
+  loadV2SalesReturnsPayload,
+  loadV2SalesSalesmenPayload,
+  loadV2StockOperationsPayload,
+  loadV2SupplierPayablesPayload,
+} from "@/lib/v2-trading-data";
 
 export type WarmCacheResult = {
   ok: number;
@@ -125,6 +137,22 @@ export async function warmSalesCache(): Promise<WarmCacheResult> {
           () => getDrill(overview.month, "p", [], [], overview.year, true),
         ]
       : []),
+
+    // v2 Trading & Distribution pre-serialized slices (/v2/trading-distribution)
+    () =>
+      loadV2SalesCorePayload().then(() =>
+        Promise.all([
+          loadV2SalesItemsPayload(),
+          loadV2SalesCustomersPayload(),
+          loadV2SalesSalesmenPayload(),
+          loadV2SalesReturnsPayload(),
+        ]),
+      ),
+    () => loadV2FinPayload(),
+    () => loadV2StockOperationsPayload(),
+    () => loadV2FleetOperationsPayload(),
+    () => loadV2ArAgeingPayload(),
+    () => loadV2SupplierPayablesPayload(),
   ];
 
   const { ok, failed } = await runBounded(tasks);

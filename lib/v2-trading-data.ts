@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife, cacheTag } from "next/cache";
@@ -6,6 +7,16 @@ import { BRAND_BUDGET_CACHE_TAG } from "@/lib/brand-budget-records";
 import { SUPPLIER_AGEING_CACHE_TAG } from "@/lib/supplier-ageing-records";
 import { REPORTS_CACHE_TAG } from "@/lib/reports";
 import { SALES_ERP_CACHE_TAG } from "@/lib/sales-targets";
+import {
+  extractSalesCore,
+  extractSalesCustomers,
+  extractSalesItems,
+  extractSalesReturns,
+  extractSalesSalesmen,
+  type ArAgeingData,
+  type FleetOperationsData,
+  type StockOperationsData,
+} from "@/lib/v2-trading-slices";
 import type {
   ArRow,
   CurrentMonthSummary,
@@ -21,11 +32,53 @@ import type {
   SupplierPayablesSnapshot,
 } from "@/app/v2/trading-distribution/_lib/types";
 
+export interface SerializedJsonPayload {
+  body: string;
+  etag: string;
+}
+
+export function serializeJsonPayload(data: unknown): SerializedJsonPayload {
+  const body = JSON.stringify(data);
+  const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
+  return { body, etag };
+}
+
 const BUNDLED_DIR = join(process.cwd(), "data", "v2", "data");
 
 async function readBundledJson<T>(file: string): Promise<T> {
   const raw = await readFile(join(BUNDLED_DIR, file), "utf8");
   return JSON.parse(raw) as T;
+}
+
+type BundledOtherCache = {
+  base: OtherData;
+  parentByCode: Map<string, { par: string; pdesc: string; co: string; typ: string; brand: string; desc: string }>;
+};
+
+let bundledOtherPromise: Promise<BundledOtherCache> | null = null;
+
+/** Reads and indexes the static bundled other.json once per server process (callers treat it as read-only). */
+function readBundledOther(): Promise<BundledOtherCache> {
+  if (!bundledOtherPromise) {
+    bundledOtherPromise = readBundledJson<OtherData>("other.json")
+      .then((base) => {
+        const parentByCode = new Map<
+          string,
+          { par: string; pdesc: string; co: string; typ: string; brand: string; desc: string }
+        >();
+        for (const r of base.stock) {
+          if (!parentByCode.has(r[0])) {
+            parentByCode.set(r[0], { par: r[5], pdesc: r[6], co: r[3], typ: r[4], brand: r[2], desc: r[1] });
+          }
+        }
+        return { base, parentByCode };
+      })
+      .catch((error) => {
+        bundledOtherPromise = null;
+        throw error;
+      });
+  }
+  return bundledOtherPromise;
 }
 
 const DEPT_COMPANY_LABEL: Record<string, string> = {
@@ -94,41 +147,20 @@ async function loadItemDailyRates(): Promise<Map<string, number>> {
   return rates;
 }
 
-/** Builds OtherData by connecting AR Ageing, Stock Position, and Stock Ageing to PostgreSQL, keeping JSON for Fleet/TTD and any missing metadata. */
-export async function loadV2OtherData(): Promise<OtherData> {
+/** Loads AR Ageing live from public.glas_food_cust_oustanding_inv + app.customers, falling back to bundled other.json. */
+export async function loadV2ArAgeingData(): Promise<ArAgeingData> {
   "use cache";
   cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
   cacheLife("hours");
 
-  const base = await readBundledJson<OtherData>("other.json");
-  const sources: NonNullable<OtherData["sources"]> = {
-    ar: "json",
-    stock: "json",
-    ageing: "json",
-    fleet: "json",
-    ttd: "json",
-  };
-
-  // Build parent-code and company lookup from bundled stock JSON so DB rows retain parent-child promotion linking.
-  const parentByCode = new Map<string, { par: string; pdesc: string; co: string; typ: string; brand: string; desc: string }>();
-  for (const r of base.stock) {
-    if (!parentByCode.has(r[0])) {
-      parentByCode.set(r[0], { par: r[5], pdesc: r[6], co: r[3], typ: r[4], brand: r[2], desc: r[1] });
-    }
-  }
-
-  const dailyRates = await loadItemDailyRates();
-
-  // 1. AR Ageing — live from public.glas_food_cust_oustanding_inv + app.customers
-  let arRows: ArRow[] = base.ar;
-  let arDate = base.arDate;
-  let arFile = base.arFile;
-  try {
-    const probe = await pg.query<{ reg: string | null }>(
-      `SELECT to_regclass('public.glas_food_cust_oustanding_inv')::text AS reg`,
-    );
-    if (probe.rows[0]?.reg) {
-      const { rows } = await pg.query<{
+  const [{ base }, arQuery] = await Promise.all([
+    readBundledOther(),
+    (async () => {
+      const probe = await pg.query<{ reg: string | null }>(
+        `SELECT to_regclass('public.glas_food_cust_oustanding_inv')::text AS reg`,
+      );
+      if (!probe.rows[0]?.reg) return null;
+      return pg.query<{
         ac: string;
         name: string;
         grp: string;
@@ -166,240 +198,332 @@ export async function loadV2OtherData(): Promise<OtherData> {
          FROM public.glas_food_cust_oustanding_inv o
          LEFT JOIN app.customers cu ON cu.code = COALESCE(NULLIF(btrim(o."ACTUAL_CUSTOMER"), ''), btrim(o."SLTR_SLMAST_ACNO"))`,
       );
-      if (rows.length > 0) {
-        let maxDoc = "";
-        arRows = rows.map((r) => {
-          const doc = r.doc ?? "";
-          if (doc > maxDoc) maxDoc = doc;
-          const legal = classifyLegalCase(r.grp, r.stop, r.name);
-          return [
-            r.ac,
-            r.name,
-            r.grp,
-            r.sv,
-            r.tl,
-            cleanAccountant(r.acct),
-            r.stop || "Credit Allowed",
-            r.disp,
-            Number(r.lim) || 0,
-            Number(r.ldays) || 0,
-            Number(r.pdc) || 0,
-            doc,
-            r.due ?? "",
-            Number(r.dd) || 0,
-            r.no,
-            Number(r.bal) || 0,
-            legal.isLegal,
-            legal.party,
-            legal.basis,
-          ];
-        });
-        arDate = maxDoc || new Date().toISOString().slice(0, 10);
-        arFile = "Live ERP database (public.glas_food_cust_oustanding_inv)";
-        sources.ar = "database";
-      }
-    }
-  } catch {
-    // Keep bundled JSON fallback
+    })().catch(() => null),
+  ]);
+
+  let arRows: ArRow[] = base.ar;
+  let arDate = base.arDate;
+  let arFile = base.arFile;
+  let source: "database" | "json" = "json";
+
+  if (arQuery && arQuery.rows.length > 0) {
+    let maxDoc = "";
+    arRows = arQuery.rows.map((r) => {
+      const doc = r.doc ?? "";
+      if (doc > maxDoc) maxDoc = doc;
+      const legal = classifyLegalCase(r.grp, r.stop, r.name);
+      return [
+        r.ac,
+        r.name,
+        r.grp,
+        r.sv,
+        r.tl,
+        cleanAccountant(r.acct),
+        r.stop || "Credit Allowed",
+        r.disp,
+        Number(r.lim) || 0,
+        Number(r.ldays) || 0,
+        Number(r.pdc) || 0,
+        doc,
+        r.due ?? "",
+        Number(r.dd) || 0,
+        r.no,
+        Number(r.bal) || 0,
+        legal.isLegal,
+        legal.party,
+        legal.basis,
+      ];
+    });
+    arDate = maxDoc || new Date().toISOString().slice(0, 10);
+    arFile = "Live ERP database (public.glas_food_cust_oustanding_inv)";
+    source = "database";
   }
 
-  // 2. Stock Position — live from app.stock_snapshots + app.items + 90-day daily sales
+  return { ar: arRows, arDate, arFile, sources: { ar: source } };
+}
+
+/** Loads Stock Position and Stock Ageing in parallel from PostgreSQL, falling back to bundled other.json. */
+export async function loadV2StockOperationsData(): Promise<StockOperationsData> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+
+  const [{ base, parentByCode }, dailyRates, stockResult, expiryResult] = await Promise.all([
+    readBundledOther(),
+    loadItemDailyRates(),
+    pg
+      .query<{
+        asOf: string;
+        itemCode: string;
+        itemName: string | null;
+        brand: string | null;
+        dept: string | null;
+        itemType: string | null;
+        qty: number;
+        alloc: number;
+        val: number;
+      }>(
+        `SELECT
+           to_char(s.as_of, 'YYYY-MM-DD') AS "asOf",
+           btrim(s.item_code) AS "itemCode",
+           max(i.name) AS "itemName",
+           max(i.brand) AS brand,
+           max(i.department) AS dept,
+           max(i.item_type) AS "itemType",
+           COALESCE(SUM(s.qty_current), 0)::float8 AS qty,
+           COALESCE(SUM(s.qty_allocated), 0)::float8 AS alloc,
+           COALESCE(SUM(s.value), 0)::float8 AS val
+         FROM app.stock_snapshots s
+         LEFT JOIN app.items i ON i.code = s.item_code
+         WHERE s.as_of = (SELECT max(as_of) FROM app.stock_snapshots)
+         GROUP BY s.as_of, btrim(s.item_code)`,
+      )
+      .catch(() => null),
+    pg
+      .query<{
+        asOf: string;
+        report: string;
+        itemCode: string | null;
+        item: string;
+        brand: string | null;
+        packing: string | null;
+        category: string | null;
+        location: string | null;
+        cartons: number | null;
+        outers: number | null;
+        pieces: number | null;
+        totalCost: number | null;
+        expiryDate: string | null;
+        rem: number | null;
+        remarks: string | null;
+      }>(
+        `SELECT
+           to_char(as_of, 'YYYY-MM-DD') AS "asOf",
+           COALESCE(report, '') AS report,
+           btrim(COALESCE(item_code, '')) AS "itemCode",
+           COALESCE(item, '') AS item,
+           COALESCE(brand, '') AS brand,
+           COALESCE(packing, '') AS packing,
+           COALESCE(category, '') AS category,
+           COALESCE(location, '') AS location,
+           cartons::float8 AS cartons,
+           outers::float8 AS outers,
+           pieces::float8 AS pieces,
+           total_cost::float8 AS "totalCost",
+           to_char(expiry_date, 'YYYY-MM-DD') AS "expiryDate",
+           CASE WHEN expiry_date IS NOT NULL THEN (expiry_date - as_of)::int ELSE NULL END AS rem,
+           COALESCE(remarks, '') AS remarks
+         FROM app.stock_expiry
+         ORDER BY as_of, line_no`,
+      )
+      .catch(() => null),
+  ]);
+
   let stockRows: StockPositionRow[] = base.stock;
   let stockDate = base.stockDate;
   let stockFile = base.stockFile;
-  try {
-    const { rows } = await pg.query<{
-      asOf: string;
-      itemCode: string;
-      itemName: string | null;
-      brand: string | null;
-      dept: string | null;
-      itemType: string | null;
-      qty: number;
-      alloc: number;
-      val: number;
-    }>(
-      `SELECT
-         to_char(s.as_of, 'YYYY-MM-DD') AS "asOf",
-         btrim(s.item_code) AS "itemCode",
-         max(i.name) AS "itemName",
-         max(i.brand) AS brand,
-         max(i.department) AS dept,
-         max(i.item_type) AS "itemType",
-         COALESCE(SUM(s.qty_current), 0)::float8 AS qty,
-         COALESCE(SUM(s.qty_allocated), 0)::float8 AS alloc,
-         COALESCE(SUM(s.value), 0)::float8 AS val
-       FROM app.stock_snapshots s
-       LEFT JOIN app.items i ON i.code = s.item_code
-       WHERE s.as_of = (SELECT max(as_of) FROM app.stock_snapshots)
-       GROUP BY s.as_of, btrim(s.item_code)`,
-    );
-    if (rows.length > 0) {
-      stockDate = rows[0].asOf;
-      stockFile = "Live database (app.stock_snapshots)";
-      stockRows = rows.map((r) => {
-        const meta = parentByCode.get(r.itemCode);
-        const desc = r.itemName?.trim() || meta?.desc || r.itemCode;
-        const brand = r.brand?.trim() || meta?.brand || "Other";
-        const deptCode = r.dept?.trim().toUpperCase() || "";
-        const co = meta?.co || DEPT_COMPANY_LABEL[deptCode] || deptCode || "Trading";
-        const typ = r.itemType?.trim() || meta?.typ || "SHELF";
-        const par = meta?.par || r.itemCode;
-        const pdesc = meta?.pdesc || desc;
-        const rate = Math.max(0, dailyRates.get(r.itemCode) ?? 0);
-        return [r.itemCode, desc, brand, co, typ, par, pdesc, Number(r.qty) || 0, Number(r.alloc) || 0, Number(r.val) || 0, rate];
-      });
-      sources.stock = "database";
-    }
-  } catch {
-    // Keep bundled JSON fallback
+  let stockSource: "database" | "json" = "json";
+
+  if (stockResult && stockResult.rows.length > 0) {
+    stockDate = stockResult.rows[0].asOf;
+    stockFile = "Live database (app.stock_snapshots)";
+    stockRows = stockResult.rows.map((r) => {
+      const meta = parentByCode.get(r.itemCode);
+      const desc = r.itemName?.trim() || meta?.desc || r.itemCode;
+      const brand = r.brand?.trim() || meta?.brand || "Other";
+      const deptCode = r.dept?.trim().toUpperCase() || "";
+      const co = meta?.co || DEPT_COMPANY_LABEL[deptCode] || deptCode || "Trading";
+      const typ = r.itemType?.trim() || meta?.typ || "SHELF";
+      const par = meta?.par || r.itemCode;
+      const pdesc = meta?.pdesc || desc;
+      const rate = Math.max(0, dailyRates.get(r.itemCode) ?? 0);
+      return [
+        r.itemCode,
+        desc,
+        brand,
+        co,
+        typ,
+        par,
+        pdesc,
+        Number(r.qty) || 0,
+        Number(r.alloc) || 0,
+        Number(r.val) || 0,
+        rate,
+      ];
+    });
+    stockSource = "database";
   }
 
-  // 3. Stock Ageing — live snapshots from app.stock_expiry merged with any JSON snapshots not yet in DB
   let ageingSnapshots: StockAgeingSnapshot[] = base.ageing.map((s) => ({ ...s, source: "json" }));
-  try {
-    const { rows } = await pg.query<{
-      asOf: string;
-      report: string;
-      itemCode: string | null;
-      item: string;
-      brand: string | null;
-      packing: string | null;
-      category: string | null;
-      location: string | null;
-      cartons: number | null;
-      outers: number | null;
-      pieces: number | null;
-      totalCost: number | null;
-      expiryDate: string | null;
-      rem: number | null;
-      remarks: string | null;
-    }>(
-      `SELECT
-         to_char(as_of, 'YYYY-MM-DD') AS "asOf",
-         COALESCE(report, '') AS report,
-         btrim(COALESCE(item_code, '')) AS "itemCode",
-         COALESCE(item, '') AS item,
-         COALESCE(brand, '') AS brand,
-         COALESCE(packing, '') AS packing,
-         COALESCE(category, '') AS category,
-         COALESCE(location, '') AS location,
-         cartons::float8 AS cartons,
-         outers::float8 AS outers,
-         pieces::float8 AS pieces,
-         total_cost::float8 AS "totalCost",
-         to_char(expiry_date, 'YYYY-MM-DD') AS "expiryDate",
-         CASE WHEN expiry_date IS NOT NULL THEN (expiry_date - as_of)::int ELSE NULL END AS rem,
-         COALESCE(remarks, '') AS remarks
-       FROM app.stock_expiry
-       ORDER BY as_of, line_no`,
-    );
-    if (rows.length > 0) {
-      const byDate = new Map<string, StockAgeingRow[]>();
-      for (const r of rows) {
-        const list = byDate.get(r.asOf) ?? [];
-        const ic = r.itemCode ?? "";
-        const par = parentByCode.get(ic)?.par ?? ic;
-        const rate = Math.max(0, dailyRates.get(ic) ?? dailyRates.get(par) ?? 0);
-        const pcs = Number(r.pieces) || 0;
-        const ctn = Number(r.cartons) || 0;
-        const otr = Number(r.outers) || 0;
-        const totalPcs = pcs > 0 ? pcs : ctn > 0 ? ctn : otr > 0 ? otr : null;
-        list.push([
-          r.report,
-          ic,
-          r.item,
-          r.brand || "Other",
-          r.packing ?? "",
-          r.category ?? "",
-          r.location ?? "",
-          ctn,
-          otr,
-          pcs,
-          totalPcs,
-          r.totalCost != null ? Number(r.totalCost) : null,
-          0,
-          r.expiryDate,
-          r.rem ?? 0,
-          r.remarks ?? "",
-          rate,
-          par,
-        ]);
-        byDate.set(r.asOf, list);
-      }
-      const dbDates = new Set(byDate.keys());
-      const merged: StockAgeingSnapshot[] = [
-        ...[...byDate.entries()].map(([date, snapRows]) => ({ date, source: "database" as const, rows: snapRows })),
-        ...base.ageing.filter((s) => !dbDates.has(s.date)).map((s) => ({ ...s, source: "json" as const })),
-      ].sort((a, b) => a.date.localeCompare(b.date));
-      ageingSnapshots = merged;
-      sources.ageing = merged.some((s) => s.source === "json") ? "hybrid" : "database";
-    }
-  } catch {
-    // Keep bundled JSON fallback
-  }
+  let ageingSource: "database" | "hybrid" | "json" = "json";
 
-  // 4. Fleet Expenses (YTD 2026 per plate_no) — live from app.fleet_expenses
-  let fleetExpenses: Record<string, FleetExpenseSummary> | undefined;
-  let fleetExpensesYear: number | undefined;
-  try {
-    const { rows } = await pg.query<{
-      year: number;
-      plateNo: string;
-      fuel: number;
-      maintenance: number;
-      amc: number;
-      insurance: number;
-      legal: number;
-      total: number;
-    }>(
-      `WITH yr AS (SELECT max(year) AS y FROM app.fleet_expenses)
-       SELECT
-         yr.y::int AS year,
-         btrim(f.plate_no) AS "plateNo",
-         round(COALESCE(SUM(f.fuel), 0))::float8 AS fuel,
-         round(COALESCE(SUM(f.maintenance), 0))::float8 AS maintenance,
-         round(COALESCE(SUM(f.amc), 0))::float8 AS amc,
-         round(COALESCE(SUM(f.insurance), 0))::float8 AS insurance,
-         round(COALESCE(SUM(f.vehicle_legal), 0))::float8 AS legal,
-         round(COALESCE(SUM(f.fuel + f.maintenance + f.amc + f.insurance + f.vehicle_legal), 0))::float8 AS total
-       FROM app.fleet_expenses f, yr
-       WHERE f.year = yr.y AND btrim(COALESCE(f.plate_no, '')) <> ''
-       GROUP BY yr.y, btrim(f.plate_no)`,
-    );
-    if (rows.length > 0) {
-      fleetExpensesYear = rows[0].year;
-      fleetExpenses = {};
-      for (const r of rows) {
-        fleetExpenses[r.plateNo] = {
-          total: Number(r.total) || 0,
-          fuel: Number(r.fuel) || 0,
-          maintenance: Number(r.maintenance) || 0,
-          amc: Number(r.amc) || 0,
-          insurance: Number(r.insurance) || 0,
-          legal: Number(r.legal) || 0,
-        };
-      }
-      sources.fleet = "hybrid";
-      sources.ttd = "hybrid";
+  if (expiryResult && expiryResult.rows.length > 0) {
+    const byDate = new Map<string, StockAgeingRow[]>();
+    for (const r of expiryResult.rows) {
+      const list = byDate.get(r.asOf) ?? [];
+      const ic = r.itemCode ?? "";
+      const par = parentByCode.get(ic)?.par ?? ic;
+      const rate = Math.max(0, dailyRates.get(ic) ?? dailyRates.get(par) ?? 0);
+      const pcs = Number(r.pieces) || 0;
+      const ctn = Number(r.cartons) || 0;
+      const otr = Number(r.outers) || 0;
+      const totalPcs = pcs > 0 ? pcs : ctn > 0 ? ctn : otr > 0 ? otr : null;
+      list.push([
+        r.report,
+        ic,
+        r.item,
+        r.brand || "Other",
+        r.packing ?? "",
+        r.category ?? "",
+        r.location ?? "",
+        ctn,
+        otr,
+        pcs,
+        totalPcs,
+        r.totalCost != null ? Number(r.totalCost) : null,
+        0,
+        r.expiryDate,
+        r.rem ?? 0,
+        r.remarks ?? "",
+        rate,
+        par,
+      ]);
+      byDate.set(r.asOf, list);
     }
-  } catch {
-    // Keep JSON-only fleet/ttd fallback
+    const dbDates = new Set(byDate.keys());
+    const merged: StockAgeingSnapshot[] = [
+      ...[...byDate.entries()].map(([date, snapRows]) => ({ date, source: "database" as const, rows: snapRows })),
+      ...base.ageing.filter((s) => !dbDates.has(s.date)).map((s) => ({ ...s, source: "json" as const })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    ageingSnapshots = merged;
+    ageingSource = merged.some((s) => s.source === "json") ? "hybrid" : "database";
   }
 
   return {
-    ...base,
     ageing: ageingSnapshots,
     stock: stockRows,
     stockDate,
     stockFile,
-    ar: arRows,
-    arDate,
-    arFile,
+    stockCover: base.stockCover,
+    sources: { stock: stockSource, ageing: ageingSource },
+  };
+}
+
+/** Loads Fleet Overview and TTD Truck metadata merged with YTD fleet expenses from PostgreSQL. */
+export async function loadV2FleetOperationsData(): Promise<FleetOperationsData> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG);
+  cacheLife("hours");
+
+  const [{ base }, expensesResult] = await Promise.all([
+    readBundledOther(),
+    pg
+      .query<{
+        year: number;
+        plateNo: string;
+        fuel: number;
+        maintenance: number;
+        amc: number;
+        insurance: number;
+        legal: number;
+        total: number;
+      }>(
+        `WITH yr AS (SELECT max(year) AS y FROM app.fleet_expenses)
+         SELECT
+           yr.y::int AS year,
+           btrim(f.plate_no) AS "plateNo",
+           round(COALESCE(SUM(f.fuel), 0))::float8 AS fuel,
+           round(COALESCE(SUM(f.maintenance), 0))::float8 AS maintenance,
+           round(COALESCE(SUM(f.amc), 0))::float8 AS amc,
+           round(COALESCE(SUM(f.insurance), 0))::float8 AS insurance,
+           round(COALESCE(SUM(f.vehicle_legal), 0))::float8 AS legal,
+           round(COALESCE(SUM(f.fuel + f.maintenance + f.amc + f.insurance + f.vehicle_legal), 0))::float8 AS total
+         FROM app.fleet_expenses f, yr
+         WHERE f.year = yr.y AND btrim(COALESCE(f.plate_no, '')) <> ''
+         GROUP BY yr.y, btrim(f.plate_no)`,
+      )
+      .catch(() => null),
+  ]);
+
+  let fleetExpenses: Record<string, FleetExpenseSummary> | undefined;
+  let fleetExpensesYear: number | undefined;
+  let fleetSource: "hybrid" | "json" = "json";
+
+  if (expensesResult && expensesResult.rows.length > 0) {
+    fleetExpensesYear = expensesResult.rows[0].year;
+    fleetExpenses = {};
+    for (const r of expensesResult.rows) {
+      fleetExpenses[r.plateNo] = {
+        total: Number(r.total) || 0,
+        fuel: Number(r.fuel) || 0,
+        maintenance: Number(r.maintenance) || 0,
+        amc: Number(r.amc) || 0,
+        insurance: Number(r.insurance) || 0,
+        legal: Number(r.legal) || 0,
+      };
+    }
+    fleetSource = "hybrid";
+  }
+
+  return {
+    fleet: base.fleet,
+    fleetFile: base.fleetFile,
+    fleetDate: base.fleetDate,
     fleetExpenses,
     fleetExpensesYear,
-    sources,
+    ttd: base.ttd,
+    ttdFile: base.ttdFile,
+    sources: { fleet: fleetSource, ttd: fleetSource },
   };
+}
+
+/** Builds full OtherData in parallel from the split Stock, Fleet, and AR loaders (kept for /v2/data/other.json compatibility). */
+export async function loadV2OtherData(): Promise<OtherData> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+
+  const [stockData, fleetData, arData] = await Promise.all([
+    loadV2StockOperationsData(),
+    loadV2FleetOperationsData(),
+    loadV2ArAgeingData(),
+  ]);
+
+  return {
+    ageing: stockData.ageing,
+    stock: stockData.stock,
+    stockFile: stockData.stockFile,
+    stockDate: stockData.stockDate,
+    stockCover: stockData.stockCover,
+    ar: arData.ar,
+    arFile: arData.arFile,
+    arDate: arData.arDate,
+    fleet: fleetData.fleet,
+    fleetFile: fleetData.fleetFile,
+    fleetDate: fleetData.fleetDate,
+    fleetExpenses: fleetData.fleetExpenses,
+    fleetExpensesYear: fleetData.fleetExpensesYear,
+    ttd: fleetData.ttd,
+    ttdFile: fleetData.ttdFile,
+    sources: {
+      ar: arData.sources?.ar ?? "json",
+      stock: stockData.sources?.stock ?? "json",
+      ageing: stockData.sources?.ageing ?? "json",
+      fleet: fleetData.sources?.fleet ?? "json",
+      ttd: fleetData.sources?.ttd ?? "json",
+    },
+  };
+}
+
+let inflightSalesBuild: Promise<SalesData> | null = null;
+
+function buildV2SalesDataOnce(): Promise<SalesData> {
+  if (!inflightSalesBuild) {
+    inflightSalesBuild = buildV2SalesData().finally(() => {
+      inflightSalesBuild = null;
+    });
+  }
+  return inflightSalesBuild;
 }
 
 /** Loads base sales.json (from V2_SALES_DIR or bundled copy) and merges any newer rows live from app.sales_trading_lines so every sales tab is current to the latest DB date. */
@@ -407,6 +531,10 @@ export async function loadV2SalesData(): Promise<SalesData> {
   "use cache";
   cacheTag(SALES_ERP_CACHE_TAG);
   cacheLife("hours");
+  return buildV2SalesDataOnce();
+}
+
+async function buildV2SalesData(): Promise<SalesData> {
 
   let raw: string;
   if (process.env.V2_SALES_DIR) {
@@ -783,132 +911,50 @@ function resolveBudgetBrand(erpBrand: string, budgetSet: Map<string, string>, ot
   return otherLabel;
 }
 
-/** Builds FinData by connecting Brand Budget, Actual Brand Sales, and Group Sales to PostgreSQL, keeping JSON for Other Income vouchers, Rebates, and COGS budget. */
+/** Builds FinData by connecting Brand Budget, Actual Brand Sales, and Group Sales to PostgreSQL in parallel, keeping JSON for Other Income vouchers, Rebates, and COGS budget. */
 export async function loadV2FinData(): Promise<FinData> {
   "use cache";
   cacheTag(BRAND_BUDGET_CACHE_TAG, SALES_ERP_CACHE_TAG);
   cacheLife("hours");
 
-  const base = await readBundledJson<FinData>("fin.json");
-  const sources: NonNullable<FinData["sources"]> = {
-    brandBudget: "json",
-    act: "json",
-    grpSales: "json",
-    oi: "json",
-    rebate: "json",
-  };
-
-  // 1. Brand Budget (2026 sales budget & manager from app.brand_plan_months; COGS budget kept from JSON)
-  let brandBudget = base.brandBudget;
-  let budFile = base.budFile;
-  try {
-    const { rows } = await pg.query<{ brand: string; manager: string; month: number; amount: number }>(
-      `SELECT btrim(brand) AS brand, COALESCE(max(nullif(btrim(manager), '')), '') AS manager, month, SUM(amount)::float8 AS amount
-       FROM app.brand_plan_months
-       WHERE year = 2026
-       GROUP BY btrim(brand), month`,
-    );
-    if (rows.length > 0) {
-      const cogsByBrand = new Map(base.brandBudget.map((x) => [x.b.toUpperCase(), x]));
-      const byBrand = new Map<string, { b: string; mgr: string; s: number[]; c: number[] }>();
-      for (const r of rows) {
-        const key = r.brand.toUpperCase();
-        const existingJson = cogsByBrand.get(key);
-        const canonicalName = existingJson?.b ?? r.brand;
-        let entry = byBrand.get(key);
-        if (!entry) {
-          entry = {
-            b: canonicalName,
-            mgr: r.manager || existingJson?.mgr || "",
-            s: new Array(12).fill(0),
-            c: existingJson ? [...existingJson.c] : new Array(12).fill(0),
-          };
-          byBrand.set(key, entry);
-        }
-        if (r.manager && !entry.mgr) entry.mgr = r.manager;
-        if (r.month >= 1 && r.month <= 12) {
-          entry.s[r.month - 1] += Number(r.amount) || 0;
-        }
-      }
-      // Keep any JSON-only budget brands that had COGS or sales not in brand_plan_months
-      for (const j of base.brandBudget) {
-        if (!byBrand.has(j.b.toUpperCase())) {
-          byBrand.set(j.b.toUpperCase(), j);
-        }
-      }
-      brandBudget = [...byBrand.values()];
-      budFile = "Live database (app.brand_plan_months) + COGS from budget JSON";
-      sources.brandBudget = "hybrid";
-    }
-  } catch {
-    // Keep bundled JSON fallback
-  }
-
-  const budgetLookup = new Map<string, string>();
-  for (const x of brandBudget) budgetLookup.set(x.b.toUpperCase(), x.b);
-  for (const x of base.oib) {
-    if (!budgetLookup.has(x.b.toUpperCase())) budgetLookup.set(x.b.toUpperCase(), x.b);
-  }
-
-  // 2. Actual sales & cost by year, month, brand — live from app.sales_daily_dims
-  let act = base.act;
-  try {
-    const { rows } = await pg.query<{ yr: number; mo: number; brand: string; net: number; cost: number; ret: number }>(
-      `SELECT
-         extract(year FROM "DOC_DATE")::int AS yr,
-         extract(month FROM "DOC_DATE")::int AS mo,
-         COALESCE(btrim("BRAND"), '') AS brand,
-         round(SUM("NET_AMOUNT"))::float8 AS net,
-         round(SUM("NET_COST"))::float8 AS cost,
-         round(SUM(CASE WHEN "DOC_TYPE" = 'CR' THEN "NET_AMOUNT" ELSE 0 END))::float8 AS ret
-       FROM app.sales_daily_dims
-       WHERE "DOC_DATE" >= '2024-01-01'
-       GROUP BY 1, 2, 3`,
-    );
-    if (rows.length > 0) {
-      const agg = new Map<string, [number, number, string, number, number, number]>();
-      for (const r of rows) {
-        const mappedBrand = resolveBudgetBrand(r.brand, budgetLookup, base.other);
-        const key = `${r.yr}|${r.mo}|${mappedBrand}`;
-        const cur = agg.get(key) ?? [r.yr, r.mo, mappedBrand, 0, 0, 0];
-        cur[3] += Number(r.net) || 0;
-        cur[4] += Number(r.cost) || 0;
-        cur[5] += Number(r.ret) || 0;
-        agg.set(key, cur);
-      }
-      act = [...agg.values()];
-      sources.act = "database";
-    }
-  } catch {
-    // Keep bundled JSON fallback
-  }
-
-  // 3. Customer group net sales & cost by year (for Rebates tab) — live from app.sales_daily_dims
-  let grpSales = base.grpSales;
-  try {
-    const { rows } = await pg.query<{ yr: number; grp: string; net: number; cost: number }>(
-      `SELECT
-         extract(year FROM "DOC_DATE")::int AS yr,
-         COALESCE(btrim("GROUP_NAME"), '') AS grp,
-         round(SUM("NET_AMOUNT"))::float8 AS net,
-         round(SUM("NET_COST"))::float8 AS cost
-       FROM app.sales_daily_dims
-       WHERE "DOC_DATE" >= '2024-01-01' AND "GROUP_NAME" IS NOT NULL
-       GROUP BY 1, 2`,
-    );
-    if (rows.length > 0) {
-      grpSales = rows.map((r) => [r.yr, r.grp, Number(r.net) || 0, Number(r.cost) || 0]);
-      sources.grpSales = "database";
-    }
-  } catch {
-    // Keep bundled JSON fallback
-  }
-
-  // 4. Current month live MTD summary from app.sales_daily + app.sales_returns_reasons + brandBudget
-  let currentMonth: CurrentMonthSummary | undefined;
-  try {
-    const [salesRes, retRes, brandRes] = await Promise.all([
-      pg.query<{
+  const [base, budgetRes, actRes, grpRes, salesRes, retRes, brandRes] = await Promise.all([
+    readBundledJson<FinData>("fin.json"),
+    pg
+      .query<{ brand: string; manager: string; month: number; amount: number }>(
+        `SELECT btrim(brand) AS brand, COALESCE(max(nullif(btrim(manager), '')), '') AS manager, month, SUM(amount)::float8 AS amount
+         FROM app.brand_plan_months
+         WHERE year = 2026
+         GROUP BY btrim(brand), month`,
+      )
+      .catch(() => null),
+    pg
+      .query<{ yr: number; mo: number; brand: string; net: number; cost: number; ret: number }>(
+        `SELECT
+           extract(year FROM "DOC_DATE")::int AS yr,
+           extract(month FROM "DOC_DATE")::int AS mo,
+           COALESCE(btrim("BRAND"), '') AS brand,
+           round(SUM("NET_AMOUNT"))::float8 AS net,
+           round(SUM("NET_COST"))::float8 AS cost,
+           round(SUM(CASE WHEN "DOC_TYPE" = 'CR' THEN "NET_AMOUNT" ELSE 0 END))::float8 AS ret
+         FROM app.sales_daily_dims
+         WHERE "DOC_DATE" >= '2024-01-01'
+         GROUP BY 1, 2, 3`,
+      )
+      .catch(() => null),
+    pg
+      .query<{ yr: number; grp: string; net: number; cost: number }>(
+        `SELECT
+           extract(year FROM "DOC_DATE")::int AS yr,
+           COALESCE(btrim("GROUP_NAME"), '') AS grp,
+           round(SUM("NET_AMOUNT"))::float8 AS net,
+           round(SUM("NET_COST"))::float8 AS cost
+         FROM app.sales_daily_dims
+         WHERE "DOC_DATE" >= '2024-01-01' AND "GROUP_NAME" IS NOT NULL
+         GROUP BY 1, 2`,
+      )
+      .catch(() => null),
+    pg
+      .query<{
         month: string;
         lastDate: string;
         netSales: number;
@@ -933,48 +979,127 @@ export async function loadV2FinData(): Promise<FinData> {
          FROM app.sales_daily, cur
          WHERE "DOC_DATE" >= cur.m_start - interval '1 year'
          GROUP BY cur.m_start, cur.max_d`,
-      ),
-      pg.query<{ dmgExpReturns: number }>(
+      )
+      .catch(() => null),
+    pg
+      .query<{ dmgExpReturns: number }>(
         `WITH cur AS (SELECT date_trunc('month', max("DOC_DATE"))::date AS m_start FROM app.sales_daily)
          SELECT round(COALESCE(SUM("NET_AMOUNT") FILTER (WHERE upper("SALES_RET_REASON_DESC") LIKE '%DAMAGE%' OR upper("SALES_RET_REASON_DESC") LIKE '%EXPIR%'), 0))::float8 AS "dmgExpReturns"
          FROM app.sales_returns_reasons, cur
          WHERE "DOC_DATE" >= cur.m_start`,
-      ),
-      pg.query<{ brand: string; net: number }>(
+      )
+      .catch(() => null),
+    pg
+      .query<{ brand: string; net: number }>(
         `WITH cur AS (SELECT date_trunc('month', max("DOC_DATE"))::date AS m_start FROM app.sales_daily)
          SELECT COALESCE(NULLIF(btrim("BRAND"), ''), 'NA') AS brand, round(SUM("NET_AMOUNT"))::float8 AS net
          FROM app.sales_daily_dims, cur
          WHERE "DOC_DATE" >= cur.m_start
          GROUP BY 1`,
-      ),
-    ]);
-    const row = salesRes.rows[0];
-    if (row?.month) {
-      const mIdx = Number(row.month.slice(5, 7)) - 1;
-      const monthBudget =
-        row.month.startsWith("2026-") && mIdx >= 0 && mIdx < 12
-          ? brandBudget.reduce((sum, b) => sum + (b.s[mIdx] ?? 0), 0)
-          : 0;
-      const byBrand: Record<string, number> = {};
-      for (const b of brandRes.rows) {
-        if (b.brand) byBrand[b.brand.toUpperCase()] = Number(b.net) || 0;
+      )
+      .catch(() => null),
+  ]);
+
+  const sources: NonNullable<FinData["sources"]> = {
+    brandBudget: "json",
+    act: "json",
+    grpSales: "json",
+    oi: "json",
+    rebate: "json",
+  };
+
+  // 1. Brand Budget (2026 sales budget & manager from app.brand_plan_months; COGS budget kept from JSON)
+  let brandBudget = base.brandBudget;
+  let budFile = base.budFile;
+  if (budgetRes && budgetRes.rows.length > 0) {
+    const cogsByBrand = new Map(base.brandBudget.map((x) => [x.b.toUpperCase(), x]));
+    const byBrand = new Map<string, { b: string; mgr: string; s: number[]; c: number[] }>();
+    for (const r of budgetRes.rows) {
+      const key = r.brand.toUpperCase();
+      const existingJson = cogsByBrand.get(key);
+      const canonicalName = existingJson?.b ?? r.brand;
+      let entry = byBrand.get(key);
+      if (!entry) {
+        entry = {
+          b: canonicalName,
+          mgr: r.manager || existingJson?.mgr || "",
+          s: new Array(12).fill(0),
+          c: existingJson ? [...existingJson.c] : new Array(12).fill(0),
+        };
+        byBrand.set(key, entry);
       }
-      currentMonth = {
-        month: row.month,
-        lastDate: row.lastDate,
-        netSales: Number(row.netSales) || 0,
-        cost: Number(row.cost) || 0,
-        dmgExpReturns: Number(retRes.rows[0]?.dmgExpReturns) || 0,
-        budget: monthBudget,
-        prevMonthSales: Number(row.prevMonthSales) || 0,
-        lastYearSameDaysSales: Number(row.lastYearSameDaysSales) || 0,
-        lastYearFullMonthSales: Number(row.lastYearFullMonthSales) || 0,
-        byBrand,
-        source: "database",
-      };
+      if (r.manager && !entry.mgr) entry.mgr = r.manager;
+      if (r.month >= 1 && r.month <= 12) {
+        entry.s[r.month - 1] += Number(r.amount) || 0;
+      }
     }
-  } catch {
-    // Fallback handled on client using latest month in sales.json
+    // Keep any JSON-only budget brands that had COGS or sales not in brand_plan_months
+    for (const j of base.brandBudget) {
+      if (!byBrand.has(j.b.toUpperCase())) {
+        byBrand.set(j.b.toUpperCase(), j);
+      }
+    }
+    brandBudget = [...byBrand.values()];
+    budFile = "Live database (app.brand_plan_months) + COGS from budget JSON";
+    sources.brandBudget = "hybrid";
+  }
+
+  const budgetLookup = new Map<string, string>();
+  for (const x of brandBudget) budgetLookup.set(x.b.toUpperCase(), x.b);
+  for (const x of base.oib) {
+    if (!budgetLookup.has(x.b.toUpperCase())) budgetLookup.set(x.b.toUpperCase(), x.b);
+  }
+
+  // 2. Actual sales & cost by year, month, brand — live from app.sales_daily_dims
+  let act = base.act;
+  if (actRes && actRes.rows.length > 0) {
+    const agg = new Map<string, [number, number, string, number, number, number]>();
+    for (const r of actRes.rows) {
+      const mappedBrand = resolveBudgetBrand(r.brand, budgetLookup, base.other);
+      const key = `${r.yr}|${r.mo}|${mappedBrand}`;
+      const cur = agg.get(key) ?? [r.yr, r.mo, mappedBrand, 0, 0, 0];
+      cur[3] += Number(r.net) || 0;
+      cur[4] += Number(r.cost) || 0;
+      cur[5] += Number(r.ret) || 0;
+      agg.set(key, cur);
+    }
+    act = [...agg.values()];
+    sources.act = "database";
+  }
+
+  // 3. Customer group net sales & cost by year (for Rebates tab) — live from app.sales_daily_dims
+  let grpSales = base.grpSales;
+  if (grpRes && grpRes.rows.length > 0) {
+    grpSales = grpRes.rows.map((r) => [r.yr, r.grp, Number(r.net) || 0, Number(r.cost) || 0]);
+    sources.grpSales = "database";
+  }
+
+  // 4. Current month live MTD summary from app.sales_daily + app.sales_returns_reasons + brandBudget
+  let currentMonth: CurrentMonthSummary | undefined;
+  const row = salesRes?.rows[0];
+  if (row?.month && retRes && brandRes) {
+    const mIdx = Number(row.month.slice(5, 7)) - 1;
+    const monthBudget =
+      row.month.startsWith("2026-") && mIdx >= 0 && mIdx < 12
+        ? brandBudget.reduce((sum, b) => sum + (b.s[mIdx] ?? 0), 0)
+        : 0;
+    const byBrand: Record<string, number> = {};
+    for (const b of brandRes.rows) {
+      if (b.brand) byBrand[b.brand.toUpperCase()] = Number(b.net) || 0;
+    }
+    currentMonth = {
+      month: row.month,
+      lastDate: row.lastDate,
+      netSales: Number(row.netSales) || 0,
+      cost: Number(row.cost) || 0,
+      dmgExpReturns: Number(retRes.rows[0]?.dmgExpReturns) || 0,
+      budget: monthBudget,
+      prevMonthSales: Number(row.prevMonthSales) || 0,
+      lastYearSameDaysSales: Number(row.lastYearSameDaysSales) || 0,
+      lastYearFullMonthSales: Number(row.lastYearFullMonthSales) || 0,
+      byBrand,
+      source: "database",
+    };
   }
 
   return {
@@ -1067,4 +1192,91 @@ export async function loadV2SupplierPayablesData(): Promise<SupplierPayablesData
   } catch {
     return { source: "json", asOf: null, snapshots: [] };
   }
+}
+
+// Pre-serialized JSON + ETag cache wrappers so HTTP hits read a single string instead of
+// deserializing large nested object graphs and running JSON.stringify() on every request.
+
+export async function loadV2SalesCorePayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(extractSalesCore(await loadV2SalesData()));
+}
+
+export async function loadV2SalesItemsPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(extractSalesItems(await loadV2SalesData()));
+}
+
+export async function loadV2SalesCustomersPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(extractSalesCustomers(await loadV2SalesData()));
+}
+
+export async function loadV2SalesSalesmenPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(extractSalesSalesmen(await loadV2SalesData()));
+}
+
+export async function loadV2SalesReturnsPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(extractSalesReturns(await loadV2SalesData()));
+}
+
+export async function loadV2SalesPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2SalesData());
+}
+
+export async function loadV2StockOperationsPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2StockOperationsData());
+}
+
+export async function loadV2FleetOperationsPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2FleetOperationsData());
+}
+
+export async function loadV2ArAgeingPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2ArAgeingData());
+}
+
+export async function loadV2OtherPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(REPORTS_CACHE_TAG, SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2OtherData());
+}
+
+export async function loadV2FinPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(BRAND_BUDGET_CACHE_TAG, SALES_ERP_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2FinData());
+}
+
+export async function loadV2SupplierPayablesPayload(): Promise<SerializedJsonPayload> {
+  "use cache";
+  cacheTag(SUPPLIER_AGEING_CACHE_TAG);
+  cacheLife("hours");
+  return serializeJsonPayload(await loadV2SupplierPayablesData());
 }

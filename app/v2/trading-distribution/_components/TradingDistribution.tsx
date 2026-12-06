@@ -1,16 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import type { CurrentStockData } from "@/lib/current-stock";
+import {
+  mergeOtherSlices,
+  mergeSalesSlices,
+  type ArAgeingData,
+  type FleetOperationsData,
+  type SalesCoreData,
+  type SalesCustomersData,
+  type SalesItemsData,
+  type SalesReturnsData,
+  type SalesSalesmenData,
+  type StockOperationsData,
+} from "@/lib/v2-trading-slices";
 import { formatDmy } from "../_lib/format";
-import type { FinData, GlobalFilters, OtherData, SalesData, SupplierPayablesData, TabId } from "../_lib/types";
+import type { FinData, GlobalFilters, SupplierPayablesData, TabId } from "../_lib/types";
 import { FilterBar } from "./FilterBar";
-import { CurrentStockTab } from "./tabs/CurrentStockTab";
-import { BudgetTab, OtherIncomeTab, RebatesTab, SupplierPayablesTab } from "./tabs/FinanceTabs";
-import { ArAgeingTab, FleetOverviewTab, StockAgeingTab, StockPositionTab, TtdTrucksTab } from "./tabs/OperationsTabs";
 import { BrandTab, CustomerTab, ItemTab, OverviewTab, ReturnAlertsTab, ReturnsTab, SalesmanTab } from "./tabs/SalesTabs";
 import "./trading-distribution.css";
+
+const loadFinanceTabs = () => import("./tabs/FinanceTabs");
+const loadOperationsTabs = () => import("./tabs/OperationsTabs");
+const loadCurrentStockTab = () => import("./tabs/CurrentStockTab");
+
+const BudgetTab = lazy(() => loadFinanceTabs().then((m) => ({ default: m.BudgetTab })));
+const OtherIncomeTab = lazy(() => loadFinanceTabs().then((m) => ({ default: m.OtherIncomeTab })));
+const RebatesTab = lazy(() => loadFinanceTabs().then((m) => ({ default: m.RebatesTab })));
+const SupplierPayablesTab = lazy(() => loadFinanceTabs().then((m) => ({ default: m.SupplierPayablesTab })));
+
+const ArAgeingTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.ArAgeingTab })));
+const FleetOverviewTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.FleetOverviewTab })));
+const StockAgeingTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.StockAgeingTab })));
+const StockPositionTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.StockPositionTab })));
+const TtdTrucksTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.TtdTrucksTab })));
+
+const CurrentStockTab = lazy(() => loadCurrentStockTab().then((m) => ({ default: m.CurrentStockTab })));
 
 type CategoryId = "sales" | "finance" | "inventory" | "ar_ap" | "fleet";
 
@@ -73,19 +99,42 @@ const NAV_CATEGORIES: NavCategory[] = [
 
 const SALES_TABS = new Set<TabId>(["overview", "brand", "item", "cust", "sman", "ret", "alert", "dts"]);
 
-type DataKey = "sales" | "other" | "fin" | "payables" | "currentStock";
+type DataKey =
+  | "salesCore"
+  | "salesItems"
+  | "salesCustomers"
+  | "salesSalesmen"
+  | "salesReturns"
+  | "stockOps"
+  | "fleet"
+  | "ar"
+  | "fin"
+  | "payables"
+  | "currentStock";
 
 const DATA_URLS: Record<DataKey, string> = {
-  sales: "/v2/data/sales.json",
-  other: "/v2/data/other.json",
+  salesCore: "/v2/data/sales-core.json",
+  salesItems: "/v2/data/sales-items.json",
+  salesCustomers: "/v2/data/sales-customers.json",
+  salesSalesmen: "/v2/data/sales-salesmen.json",
+  salesReturns: "/v2/data/sales-returns.json",
+  stockOps: "/v2/data/stock-operations.json",
+  fleet: "/v2/data/fleet.json",
+  ar: "/v2/data/ar.json",
   fin: "/v2/data/fin.json",
   payables: "/v2/data/supplier-payables.json",
   currentStock: "/v2/data/current-stock.json",
 };
 
 interface DataTypeMap {
-  sales: SalesData;
-  other: OtherData;
+  salesCore: SalesCoreData;
+  salesItems: SalesItemsData;
+  salesCustomers: SalesCustomersData;
+  salesSalesmen: SalesSalesmenData;
+  salesReturns: SalesReturnsData;
+  stockOps: StockOperationsData;
+  fleet: FleetOperationsData;
+  ar: ArAgeingData;
   fin: FinData;
   payables: SupplierPayablesData;
   currentStock: CurrentStockData;
@@ -97,10 +146,10 @@ function fetchDataset<K extends DataKey>(key: K): Promise<DataTypeMap[K]> {
   const existing = inflightPromises.get(key) as Promise<DataTypeMap[K]> | undefined;
   if (existing) return existing;
   const promise = (async () => {
-    const response = await fetch(DATA_URLS[key]);
+    const response = await fetch(DATA_URLS[key], { credentials: "include" });
     if (!response.ok) {
       const detail = response.status === 503 ? await response.text() : ""; // 503 carries a readable reason, e.g. a database that is not configured
-      throw new Error(`${key}.json: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
+      throw new Error(`${key}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
     }
     return (await response.json()) as DataTypeMap[K];
   })();
@@ -112,28 +161,48 @@ function fetchDataset<K extends DataKey>(key: K): Promise<DataTypeMap[K]> {
 }
 
 function requiredDatasetsForTab(tab: TabId): DataKey[] {
-  if (SALES_TABS.has(tab)) return ["sales"];
-  if (tab === "budget") return ["fin", "sales"];
+  if (tab === "overview" || tab === "brand") return ["salesCore"];
+  if (tab === "item") return ["salesCore", "salesItems"];
+  if (tab === "cust") return ["salesCore", "salesCustomers"];
+  if (tab === "sman" || tab === "dts") return ["salesCore", "salesSalesmen"];
+  if (tab === "ret" || tab === "alert") return ["salesCore", "salesItems", "salesCustomers", "salesReturns"];
+  if (tab === "budget") return ["fin", "salesCore"];
   if (tab === "oi" || tab === "rebate") return ["fin"];
   if (tab === "supplier") return ["payables"];
   if (tab === "currentstock") return ["currentStock"];
-  if (tab === "ttd") return ["other", "sales"];
-  return ["other"];
+  if (tab === "ar") return ["ar"];
+  if (tab === "ttd") return ["fleet", "salesCore"];
+  if (tab === "fleet") return ["fleet"];
+  return ["stockOps"];
 }
 
 function datasetsForCategory(categoryId: CategoryId): DataKey[] {
-  if (categoryId === "sales") return ["sales"];
+  if (categoryId === "sales") return ["salesCore"];
   if (categoryId === "finance") return ["fin"];
-  if (categoryId === "ar_ap") return ["other", "payables"];
-  return ["other"];
+  if (categoryId === "inventory") return ["stockOps"];
+  if (categoryId === "ar_ap") return ["ar", "payables"];
+  return ["fleet"];
+}
+
+function warmBundleForCategory(categoryId: CategoryId) {
+  if (categoryId === "finance") void loadFinanceTabs();
+  else if (categoryId === "inventory" || categoryId === "fleet") void loadOperationsTabs();
+  else if (categoryId === "ar_ap") {
+    void loadOperationsTabs();
+    void loadFinanceTabs();
+  }
+}
+
+function warmBundleForTab(tab: TabId) {
+  if (tab === "budget" || tab === "oi" || tab === "rebate" || tab === "supplier") void loadFinanceTabs();
+  else if (tab === "currentstock") void loadCurrentStockTab();
+  else if (tab === "stock" || tab === "stockpos" || tab === "ar" || tab === "ttd" || tab === "fleet") {
+    void loadOperationsTabs();
+  }
 }
 
 export function TradingDistribution() {
-  const [sales, setSales] = useState<SalesData | null>(null);
-  const [other, setOther] = useState<OtherData | null>(null);
-  const [fin, setFin] = useState<FinData | null>(null);
-  const [payables, setPayables] = useState<SupplierPayablesData | null>(null);
-  const [currentStock, setCurrentStock] = useState<CurrentStockData | null>(null);
+  const [loaded, setLoaded] = useState<Partial<DataTypeMap>>({});
   const [error, setError] = useState<string>("");
   const [tab, setTab] = useState<TabId>("overview");
   const [lastTabByCategory, setLastTabByCategory] = useState<Partial<Record<CategoryId, TabId>>>({});
@@ -146,6 +215,33 @@ export function TradingDistribution() {
     it: -1,
     brand: -1,
   });
+  const rangeInitializedRef = useRef(false);
+
+  const sales = useMemo(
+    () =>
+      mergeSalesSlices({
+        core: loaded.salesCore ?? null,
+        items: loaded.salesItems ?? null,
+        customers: loaded.salesCustomers ?? null,
+        salesmen: loaded.salesSalesmen ?? null,
+        returns: loaded.salesReturns ?? null,
+      }),
+    [loaded.salesCore, loaded.salesItems, loaded.salesCustomers, loaded.salesSalesmen, loaded.salesReturns],
+  );
+
+  const other = useMemo(
+    () =>
+      mergeOtherSlices({
+        stock: loaded.stockOps ?? null,
+        fleet: loaded.fleet ?? null,
+        ar: loaded.ar ?? null,
+      }),
+    [loaded.stockOps, loaded.fleet, loaded.ar],
+  );
+
+  const fin = loaded.fin ?? null;
+  const payables = loaded.payables ?? null;
+  const currentStock = loaded.currentStock ?? null;
 
   const activeCategory =
     NAV_CATEGORIES.find((cat) => cat.tabs.some(([id]) => id === tab)) ?? NAV_CATEGORIES[0];
@@ -163,78 +259,53 @@ export function TradingDistribution() {
   }
 
   function warmCategory(categoryId: CategoryId) {
+    warmBundleForCategory(categoryId);
     for (const key of datasetsForCategory(categoryId)) {
+      void fetchDataset(key).catch(() => undefined);
+    }
+  }
+
+  function warmTab(tabId: TabId) {
+    warmBundleForTab(tabId);
+    for (const key of requiredDatasetsForTab(tabId)) {
       void fetchDataset(key).catch(() => undefined);
     }
   }
 
   useEffect(() => {
     let cancelled = false;
-    const needed = requiredDatasetsForTab(tab);
+    const required = requiredDatasetsForTab(tab);
+    const toFetch = new Set<DataKey>(required);
+    if (tab === "overview" || tab === "brand") toFetch.add("fin");
 
-    if (needed.includes("sales") && !sales) {
-      fetchDataset("sales")
-        .then((loadedSales) => {
+    for (const key of toFetch) {
+      if (loaded[key] !== undefined) continue;
+      const isRequired = required.includes(key);
+      fetchDataset(key)
+        .then((value) => {
           if (cancelled) return;
-          setSales(loadedSales);
-          setFilters((prev) => ({
-            ...prev,
-            from: 0,
-            to: Math.max(0, loadedSales.months.length - 1),
-          }));
+          setLoaded((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
+          if (key === "salesCore" && !rangeInitializedRef.current) {
+            rangeInitializedRef.current = true;
+            const core = value as SalesCoreData;
+            setFilters((prev) => ({
+              ...prev,
+              from: 0,
+              to: Math.max(0, core.months.length - 1),
+            }));
+          }
         })
         .catch((err) => {
-          if (cancelled) return;
-          setError(err instanceof Error ? err.message : "unknown error");
-        });
-    }
-
-    if ((needed.includes("fin") || tab === "overview" || tab === "brand") && !fin) {
-      fetchDataset("fin")
-        .then((loadedFin) => {
-          if (!cancelled) setFin(loadedFin);
-        })
-        .catch((err) => {
-          if (!cancelled && needed.includes("fin")) {
+          if (!cancelled && isRequired) {
             setError(err instanceof Error ? err.message : "unknown error");
           }
-        });
-    }
-
-    if (needed.includes("other") && !other) {
-      fetchDataset("other")
-        .then((loadedOther) => {
-          if (!cancelled) setOther(loadedOther);
-        })
-        .catch((err) => {
-          if (!cancelled) setError(err instanceof Error ? err.message : "unknown error");
-        });
-    }
-
-    if (needed.includes("payables") && !payables) {
-      fetchDataset("payables")
-        .then((loadedPayables) => {
-          if (!cancelled) setPayables(loadedPayables);
-        })
-        .catch((err) => {
-          if (!cancelled) setError(err instanceof Error ? err.message : "unknown error");
-        });
-    }
-
-    if (needed.includes("currentStock") && !currentStock) {
-      fetchDataset("currentStock")
-        .then((loadedStock) => {
-          if (!cancelled) setCurrentStock(loadedStock);
-        })
-        .catch((err) => {
-          if (!cancelled) setError(err instanceof Error ? err.message : "unknown error");
         });
     }
 
     return () => {
       cancelled = true;
     };
-  }, [tab, sales, fin, other, payables, currentStock]);
+  }, [tab, loaded]);
 
   function resetFilters() {
     if (!sales) return;
@@ -249,8 +320,7 @@ export function TradingDistribution() {
     });
   }
 
-  const loadedMap: Record<DataKey, unknown> = { sales, other, fin, payables, currentStock };
-  const tabReady = requiredDatasetsForTab(tab).every((key) => loadedMap[key] !== null);
+  const tabReady = requiredDatasetsForTab(tab).every((key) => loaded[key] !== undefined);
 
   return (
     <div className="v2td">
@@ -300,6 +370,8 @@ export function TradingDistribution() {
               key={id}
               type="button"
               className={tab === id ? "on" : undefined}
+              onMouseEnter={() => warmTab(id)}
+              onFocus={() => warmTab(id)}
               onClick={() => selectTab(id, activeCategory.id)}
             >
               {label}
@@ -331,35 +403,37 @@ export function TradingDistribution() {
           )}
 
           <main>
-            {tab === "overview" && sales && (
-              <OverviewTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
-            )}
-            {tab === "brand" && sales && (
-              <BrandTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
-            )}
-            {tab === "item" && sales && <ItemTab sales={sales} filters={filters} />}
-            {tab === "cust" && sales && <CustomerTab sales={sales} filters={filters} />}
-            {tab === "sman" && sales && <SalesmanTab key="sman" sales={sales} filters={filters} fixedOp={-1} />}
-            {tab === "dts" && sales && (
-              <SalesmanTab
-                key="dts"
-                sales={sales}
-                filters={filters}
-                fixedOp={sales.dims.op.indexOf("DTS")}
-              />
-            )}
-            {tab === "ret" && sales && <ReturnsTab sales={sales} filters={filters} />}
-            {tab === "alert" && sales && <ReturnAlertsTab sales={sales} filters={filters} />}
-            {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
-            {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
-            {tab === "rebate" && fin && <RebatesTab fin={fin} />}
-            {tab === "stock" && other && <StockAgeingTab other={other} />}
-            {tab === "stockpos" && other && <StockPositionTab other={other} />}
-            {tab === "currentstock" && currentStock && <CurrentStockTab data={currentStock} />}
-            {tab === "ar" && other && <ArAgeingTab other={other} />}
-            {tab === "ttd" && other && sales && <TtdTrucksTab other={other} sales={sales} />}
-            {tab === "fleet" && other && <FleetOverviewTab other={other} />}
-            {tab === "supplier" && payables && <SupplierPayablesTab payables={payables} />}
+            <Suspense fallback={<p style={{ padding: 30, color: "#6b7686" }}>Loading view…</p>}>
+              {tab === "overview" && sales && (
+                <OverviewTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
+              )}
+              {tab === "brand" && sales && (
+                <BrandTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
+              )}
+              {tab === "item" && sales && <ItemTab sales={sales} filters={filters} />}
+              {tab === "cust" && sales && <CustomerTab sales={sales} filters={filters} />}
+              {tab === "sman" && sales && <SalesmanTab key="sman" sales={sales} filters={filters} fixedOp={-1} />}
+              {tab === "dts" && sales && (
+                <SalesmanTab
+                  key="dts"
+                  sales={sales}
+                  filters={filters}
+                  fixedOp={sales.dims.op.indexOf("DTS")}
+                />
+              )}
+              {tab === "ret" && sales && <ReturnsTab sales={sales} filters={filters} />}
+              {tab === "alert" && sales && <ReturnAlertsTab sales={sales} filters={filters} />}
+              {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
+              {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
+              {tab === "rebate" && fin && <RebatesTab fin={fin} />}
+              {tab === "stock" && other && <StockAgeingTab other={other} />}
+              {tab === "stockpos" && other && <StockPositionTab other={other} />}
+              {tab === "currentstock" && currentStock && <CurrentStockTab data={currentStock} />}
+              {tab === "ar" && other && <ArAgeingTab other={other} />}
+              {tab === "ttd" && other && sales && <TtdTrucksTab other={other} sales={sales} />}
+              {tab === "fleet" && other && <FleetOverviewTab other={other} />}
+              {tab === "supplier" && payables && <SupplierPayablesTab payables={payables} />}
+            </Suspense>
           </main>
         </>
       )}
