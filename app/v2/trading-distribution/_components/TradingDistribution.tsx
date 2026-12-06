@@ -17,9 +17,10 @@ import {
 } from "@/lib/v2-trading-slices";
 import { formatDmy } from "../_lib/format";
 import { NAV_CATEGORIES, SALES_TABS, type CategoryId, type NavCategory } from "../_lib/nav";
-import type { FinData, GlobalFilters, SupplierPayablesData, TabId } from "../_lib/types";
+import type { FinData, GlobalFilters, ManagerTargetsData, SupplierPayablesData, TabId } from "../_lib/types";
 import { FilterBarSkeleton, TabSkeleton } from "./DashboardSkeleton";
 import { FilterBar } from "./FilterBar";
+import { ManagerTargetsTab } from "./tabs/ManagerTargetsTab";
 import { BrandTab, CustomerTab, ItemTab, OverviewTab, ReturnAlertsTab, ReturnsTab, SalesmanTab } from "./tabs/SalesTabs";
 import "./trading-distribution.css";
 
@@ -46,6 +47,7 @@ type DataKey =
   | "salesCustomers"
   | "salesSalesmen"
   | "salesReturns"
+  | "managerTargets"
   | "stockOps"
   | "fleet"
   | "ar"
@@ -59,6 +61,7 @@ const DATA_URLS: Record<DataKey, string> = {
   salesCustomers: "/v2/data/sales-customers.json",
   salesSalesmen: "/v2/data/sales-salesmen.json",
   salesReturns: "/v2/data/sales-returns.json",
+  managerTargets: "/v2/data/manager-targets.json",
   stockOps: "/v2/data/stock-operations.json",
   fleet: "/v2/data/fleet.json",
   ar: "/v2/data/ar.json",
@@ -73,6 +76,7 @@ interface DataTypeMap {
   salesCustomers: SalesCustomersData;
   salesSalesmen: SalesSalesmenData;
   salesReturns: SalesReturnsData;
+  managerTargets: ManagerTargetsData;
   stockOps: StockOperationsData;
   fleet: FleetOperationsData;
   ar: ArAgeingData;
@@ -106,6 +110,7 @@ function requiredDatasetsForTab(tab: TabId): DataKey[] {
   if (tab === "item") return ["salesCore", "salesItems"];
   if (tab === "cust") return ["salesCore", "salesCustomers"];
   if (tab === "sman" || tab === "dts") return ["salesCore", "salesSalesmen"];
+  if (tab === "managers") return ["managerTargets"];
   if (tab === "ret" || tab === "alert") return ["salesCore", "salesItems", "salesCustomers", "salesReturns"];
   if (tab === "budget") return ["fin", "salesCore"];
   if (tab === "oi" || tab === "rebate") return ["fin"];
@@ -192,6 +197,7 @@ export function TradingDistribution() {
   const fin = loaded.fin ?? null;
   const payables = loaded.payables ?? null;
   const currentStock = loaded.currentStock ?? null;
+  const managerTargets = loaded.managerTargets ?? null;
 
   const activeCategory =
     NAV_CATEGORIES.find((cat) => cat.tabs.some(([id]) => id === tab)) ?? NAV_CATEGORIES[0];
@@ -388,6 +394,7 @@ export function TradingDistribution() {
             )}
             {tab === "ret" && sales && <ReturnsTab sales={sales} filters={filters} />}
             {tab === "alert" && sales && <ReturnAlertsTab sales={sales} filters={filters} />}
+            {tab === "managers" && managerTargets && <ManagerTargetsTab data={managerTargets} />}
             {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
             {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
             {tab === "rebate" && fin && <RebatesTab fin={fin} />}

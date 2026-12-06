@@ -19,6 +19,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
       ["cust", "Customer"],
       ["sman", "Salesman"],
       ["dts", "DTS Salesman"],
+      ["managers", "Manager Targets"],
       ["ret", "Sales Returns"],
       ["alert", "Return Alerts"],
     ],

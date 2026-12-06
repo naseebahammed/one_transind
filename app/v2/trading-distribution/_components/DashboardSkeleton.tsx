@@ -209,6 +209,16 @@ const TAB_SPECS: Record<TabId, TabSkeletonSpec> = {
       },
     ],
   },
+  managers: {
+    note: "Manager targets: this month's target against ERP sales so far.",
+    kpis: ["Target", "Sales", "Achieved %", "Balance"],
+    tables: [
+      {
+        title: "Manager targets",
+        columns: ["Manager", "Target", "Sales", "%", "Balance", "Daily balance required", "Projected %"],
+      },
+    ],
+  },
   currentstock: {
     note: "Current stock: live from the ERP stock table (item_stock_alloc). Quantities are shown in units.",
     localFilters: [

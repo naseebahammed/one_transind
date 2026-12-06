@@ -1,3 +1,5 @@
+import type { ManagerTracking } from "@/lib/manager-tracking";
+
 export type SalesCubeRow = number[];
 
 export interface SalesData {
@@ -233,6 +235,11 @@ export interface SupplierPayableRow {
   total: number;
 }
 
+export interface ManagerTargetsData {
+  period: string; // first day of the month, YYYY-MM-DD
+  tracking: ManagerTracking;
+}
+
 export interface SupplierPayablesSnapshot {
   asOf: string;
   rows: SupplierPayableRow[];
@@ -253,6 +260,7 @@ export type TabId =
   | "ret"
   | "alert"
   | "dts"
+  | "managers"
   | "budget"
   | "oi"
   | "rebate"
