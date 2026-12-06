@@ -16,7 +16,9 @@ import {
   type StockOperationsData,
 } from "@/lib/v2-trading-slices";
 import { formatDmy } from "../_lib/format";
+import { NAV_CATEGORIES, SALES_TABS, type CategoryId, type NavCategory } from "../_lib/nav";
 import type { FinData, GlobalFilters, SupplierPayablesData, TabId } from "../_lib/types";
+import { FilterBarSkeleton, TabSkeleton } from "./DashboardSkeleton";
 import { FilterBar } from "./FilterBar";
 import { BrandTab, CustomerTab, ItemTab, OverviewTab, ReturnAlertsTab, ReturnsTab, SalesmanTab } from "./tabs/SalesTabs";
 import "./trading-distribution.css";
@@ -37,67 +39,6 @@ const StockPositionTab = lazy(() => loadOperationsTabs().then((m) => ({ default:
 const TtdTrucksTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.TtdTrucksTab })));
 
 const CurrentStockTab = lazy(() => loadCurrentStockTab().then((m) => ({ default: m.CurrentStockTab })));
-
-type CategoryId = "sales" | "finance" | "inventory" | "ar_ap" | "fleet";
-
-interface NavCategory {
-  id: CategoryId;
-  label: string;
-  tabs: [TabId, string][];
-}
-
-const NAV_CATEGORIES: NavCategory[] = [
-  {
-    id: "sales",
-    label: "Sales",
-    tabs: [
-      ["overview", "Overview"],
-      ["brand", "Brand"],
-      ["item", "Item"],
-      ["cust", "Customer"],
-      ["sman", "Salesman"],
-      ["dts", "DTS Salesman"],
-      ["ret", "Sales Returns"],
-      ["alert", "Return Alerts"],
-    ],
-  },
-  {
-    id: "finance",
-    label: "Finance",
-    tabs: [
-      ["budget", "Budget vs Actual"],
-      ["oi", "Other Income"],
-      ["rebate", "Rebates"],
-    ],
-  },
-  {
-    id: "inventory",
-    label: "Inventory",
-    tabs: [
-      ["stock", "Stock Ageing"],
-      ["stockpos", "Stock Position"],
-      ["currentstock", "Current Stock"],
-    ],
-  },
-  {
-    id: "ar_ap",
-    label: "AR & Payables",
-    tabs: [
-      ["ar", "AR Ageing"],
-      ["supplier", "Supplier Payables"],
-    ],
-  },
-  {
-    id: "fleet",
-    label: "Fleet",
-    tabs: [
-      ["ttd", "TTD Delivery Trucks"],
-      ["fleet", "Fleet Overview"],
-    ],
-  },
-];
-
-const SALES_TABS = new Set<TabId>(["overview", "brand", "item", "cust", "sman", "ret", "alert", "dts"]);
 
 type DataKey =
   | "salesCore"
@@ -331,7 +272,7 @@ export function TradingDistribution() {
           </Link>
           <h1>Trading &amp; Distribution Dashboard</h1>
         </div>
-        {(sales || other) && (
+        {sales || other ? (
           <div className="v2td-sub">
             <span className="v2td-pill">
               <span className="v2td-dot" />
@@ -340,6 +281,13 @@ export function TradingDistribution() {
             {sales && <span>Sales to {formatDmy(sales.lastDate)}</span>}
             {other?.arDate && <span>· AR {formatDmy(other.arDate)}</span>}
             {other?.stockDate && <span>· Stock {formatDmy(other.stockDate)}</span>}
+          </div>
+        ) : (
+          <div className="v2td-sub">
+            <span className="v2td-pill">
+              <span className="v2td-dot loading" />
+              Loading live data…
+            </span>
           </div>
         )}
       </header>
@@ -394,48 +342,54 @@ export function TradingDistribution() {
         </div>
       )}
 
-      {!tabReady && !error && <p style={{ padding: 30, color: "#6b7686" }}>Loading data…</p>}
+      {!error && SALES_TABS.has(tab) && (
+        sales ? (
+          <FilterBar sales={sales} filters={filters} onChange={setFilters} onReset={resetFilters} />
+        ) : (
+          <FilterBarSkeleton />
+        )
+      )}
+
+      {!tabReady && !error && (
+        <main>
+          <TabSkeleton tab={tab} />
+        </main>
+      )}
 
       {tabReady && (
-        <>
-          {sales && SALES_TABS.has(tab) && (
-            <FilterBar sales={sales} filters={filters} onChange={setFilters} onReset={resetFilters} />
-          )}
-
-          <main>
-            <Suspense fallback={<p style={{ padding: 30, color: "#6b7686" }}>Loading view…</p>}>
-              {tab === "overview" && sales && (
-                <OverviewTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
-              )}
-              {tab === "brand" && sales && (
-                <BrandTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
-              )}
-              {tab === "item" && sales && <ItemTab sales={sales} filters={filters} />}
-              {tab === "cust" && sales && <CustomerTab sales={sales} filters={filters} />}
-              {tab === "sman" && sales && <SalesmanTab key="sman" sales={sales} filters={filters} fixedOp={-1} />}
-              {tab === "dts" && sales && (
-                <SalesmanTab
-                  key="dts"
-                  sales={sales}
-                  filters={filters}
-                  fixedOp={sales.dims.op.indexOf("DTS")}
-                />
-              )}
-              {tab === "ret" && sales && <ReturnsTab sales={sales} filters={filters} />}
-              {tab === "alert" && sales && <ReturnAlertsTab sales={sales} filters={filters} />}
-              {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
-              {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
-              {tab === "rebate" && fin && <RebatesTab fin={fin} />}
-              {tab === "stock" && other && <StockAgeingTab other={other} />}
-              {tab === "stockpos" && other && <StockPositionTab other={other} />}
-              {tab === "currentstock" && currentStock && <CurrentStockTab data={currentStock} />}
-              {tab === "ar" && other && <ArAgeingTab other={other} />}
-              {tab === "ttd" && other && sales && <TtdTrucksTab other={other} sales={sales} />}
-              {tab === "fleet" && other && <FleetOverviewTab other={other} />}
-              {tab === "supplier" && payables && <SupplierPayablesTab payables={payables} />}
-            </Suspense>
-          </main>
-        </>
+        <main>
+          <Suspense fallback={<TabSkeleton tab={tab} />}>
+            {tab === "overview" && sales && (
+              <OverviewTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
+            )}
+            {tab === "brand" && sales && (
+              <BrandTab sales={sales} filters={filters} currentMonth={fin?.currentMonth} />
+            )}
+            {tab === "item" && sales && <ItemTab sales={sales} filters={filters} />}
+            {tab === "cust" && sales && <CustomerTab sales={sales} filters={filters} />}
+            {tab === "sman" && sales && <SalesmanTab key="sman" sales={sales} filters={filters} fixedOp={-1} />}
+            {tab === "dts" && sales && (
+              <SalesmanTab
+                key="dts"
+                sales={sales}
+                filters={filters}
+                fixedOp={sales.dims.op.indexOf("DTS")}
+              />
+            )}
+            {tab === "ret" && sales && <ReturnsTab sales={sales} filters={filters} />}
+            {tab === "alert" && sales && <ReturnAlertsTab sales={sales} filters={filters} />}
+            {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
+            {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
+            {tab === "rebate" && fin && <RebatesTab fin={fin} />}
+            {tab === "stock" && other && <StockAgeingTab other={other} />}
+            {tab === "stockpos" && other && <StockPositionTab other={other} />}
+            {tab === "currentstock" && currentStock && <CurrentStockTab data={currentStock} />}
+            {tab === "ar" && other && <ArAgeingTab other={other} />}
+            {tab === "ttd" && other && sales && <TtdTrucksTab other={other} sales={sales} />}
+            {tab === "fleet" && other && <FleetOverviewTab other={other} />}
+            {tab === "supplier" && payables && <SupplierPayablesTab payables={payables} />}
+          </Suspense>
+        </main>
       )}
     </div>
   );
