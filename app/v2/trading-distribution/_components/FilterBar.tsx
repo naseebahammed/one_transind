@@ -23,28 +23,48 @@ export function FilterBar({ sales, filters, onChange, onReset }: FilterBarProps)
   const months = sales.months;
   const nM = months.length;
 
-  // Hide dimension options whose total net sales and returns are 0 across the dataset.
+  // Hide dimension options whose total net sales and returns are 0 across the dataset (single pass over k1).
   const nonZeroDims = useMemo(() => {
-    const sumBy = (dimIdx: number, len: number) => {
-      const net = new Float64Array(len);
-      const ret = new Float64Array(len);
-      for (const r of sales.k1) {
-        const k = r[dimIdx];
-        net[k] += r[7];
-        ret[k] += r[8];
-      }
+    const opNet = new Float64Array(sales.dims.op.length);
+    const opRet = new Float64Array(sales.dims.op.length);
+    const chNet = new Float64Array(sales.dims.ch.length);
+    const chRet = new Float64Array(sales.dims.ch.length);
+    const stNet = new Float64Array(sales.dims.st.length);
+    const stRet = new Float64Array(sales.dims.st.length);
+    const itNet = new Float64Array(sales.dims.it.length);
+    const itRet = new Float64Array(sales.dims.it.length);
+    const brNet = new Float64Array(sales.dims.brand.length);
+    const brRet = new Float64Array(sales.dims.brand.length);
+
+    for (const r of sales.k1) {
+      const net = r[7];
+      const ret = r[8];
+      opNet[r[1]] += net;
+      opRet[r[1]] += ret;
+      chNet[r[2]] += net;
+      chRet[r[2]] += ret;
+      stNet[r[3]] += net;
+      stRet[r[3]] += ret;
+      itNet[r[4]] += net;
+      itRet[r[4]] += ret;
+      brNet[r[5]] += net;
+      brRet[r[5]] += ret;
+    }
+
+    const collect = (net: Float64Array, ret: Float64Array) => {
       const keep = new Set<number>();
-      for (let i = 0; i < len; i++) {
+      for (let i = 0; i < net.length; i++) {
         if (Math.round(net[i]) !== 0 || Math.round(ret[i]) !== 0) keep.add(i);
       }
       return keep;
     };
+
     return {
-      op: sumBy(1, sales.dims.op.length),
-      ch: sumBy(2, sales.dims.ch.length),
-      st: sumBy(3, sales.dims.st.length),
-      it: sumBy(4, sales.dims.it.length),
-      brand: sumBy(5, sales.dims.brand.length),
+      op: collect(opNet, opRet),
+      ch: collect(chNet, chRet),
+      st: collect(stNet, stRet),
+      it: collect(itNet, itRet),
+      brand: collect(brNet, brRet),
     };
   }, [sales.k1, sales.dims]);
 

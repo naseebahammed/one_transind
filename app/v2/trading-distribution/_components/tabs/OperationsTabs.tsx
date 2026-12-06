@@ -44,6 +44,177 @@ function DayTag({ days }: { days: number | null }) {
 
 const isYes = (x: string | null | undefined) => /^Y/i.test(x ?? "");
 
+const STOCK_AGEING_BUCKET_OPTIONS: Record<string, unknown> = {
+  scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } } },
+};
+
+const STOCK_AGEING_BRAND_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
+};
+
+const STOCK_POS_STATUS_OPTIONS: Record<string, unknown> = {
+  plugins: { legend: { display: false } },
+};
+
+const STOCK_POS_BRAND_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  plugins: { legend: { display: false } },
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
+};
+
+const STOCK_POS_CO_OPTIONS: Record<string, unknown> = {
+  plugins: {
+    legend: { display: true, position: "right" },
+    tooltip: { callbacks: { label: (c: { label: string; raw: number }) => `${c.label}: ${formatNumber(c.raw)}` } },
+  },
+};
+
+const AR_BUCKET_OPTIONS: Record<string, unknown> = {
+  scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } } },
+};
+
+const AR_GROUP_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } }, y: { stacked: true, grid: { display: false } } },
+};
+
+const AR_OVERDUE_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  plugins: { legend: { display: false } },
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
+};
+
+const TTD_TOP_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  plugins: { legend: { display: false } },
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false }, ticks: { font: { size: 10 } } } },
+};
+
+const TTD_MONTHLY_OPTIONS: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => formatCompact(v) } },
+    y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => formatCompact(v) } },
+    x: { grid: { display: false } },
+  },
+};
+
+const TTD_PICK_OPTIONS: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => formatCompact(v) } },
+    y1: { position: "right", grid: { display: false } },
+    x: { grid: { display: false } },
+  },
+};
+
+const FLEET_STATUS_OPTIONS: Record<string, unknown> = {
+  plugins: { legend: { display: true, position: "right" } },
+};
+
+const FLEET_DIV_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { stacked: true }, y: { stacked: true, grid: { display: false } } },
+};
+
+const FLEET_NO_LEGEND_NO_X_GRID: Record<string, unknown> = {
+  plugins: { legend: { display: false } },
+  scales: { x: { grid: { display: false } } },
+};
+
+const FLEET_DOCS_OPTIONS: Record<string, unknown> = {
+  scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } },
+};
+
+const FLEET_MAKE_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  plugins: { legend: { display: false } },
+  scales: { y: { grid: { display: false } } },
+};
+
+const EXPIRY_BUCKET_LABELS = ["Expired", ...EXPIRY_BUCKETS.map((b) => b[2])] as const;
+const EXPIRY_BUCKET_INDEX = new Map<string, number>(EXPIRY_BUCKET_LABELS.map((b, i) => [b, i]));
+const COVER_STATUS_INDEX = new Map<string, number>(COVER_STATUSES.map((s, i) => [s, i]));
+const DOC_EXPIRY_INDEX = new Map<string, number>(DOC_EXPIRY_BUCKETS.map((b, i) => [b, i]));
+
+interface ArLine {
+  idx: number;
+  ac: string;
+  name: string;
+  grp: string;
+  sv: string;
+  tl: string;
+  acct: string;
+  stop: string;
+  disp: string;
+  lim: number;
+  ldays: number;
+  pdc: number;
+  doc: string;
+  due: string;
+  dd: number;
+  no: string;
+  bal: number;
+  lg: number;
+  lp: string;
+  lt: string;
+  b: number;
+}
+
+interface ArAccountSummary {
+  ac: string;
+  name: string;
+  grp: string;
+  tl: string;
+  sv: string;
+  stop: string;
+  lim: number;
+  ldays: number;
+  pdc: number;
+  lg: number;
+  lp: string;
+  lt: string;
+  bk: number[];
+  bal: number;
+  maxd: number;
+  inv: number;
+  disp: string;
+}
+
+function groupArAccounts(rows: ArLine[]): ArAccountSummary[] {
+  const m = new Map<string, ArAccountSummary>();
+  for (const o of rows) {
+    let a = m.get(o.ac);
+    if (!a) {
+      a = {
+        ac: o.ac,
+        name: o.name,
+        grp: o.grp,
+        tl: o.tl,
+        sv: o.sv,
+        stop: o.stop,
+        lim: o.lim,
+        ldays: o.ldays,
+        pdc: o.pdc,
+        lg: o.lg,
+        lp: o.lp,
+        lt: o.lt,
+        bk: new Array<number>(8).fill(0),
+        bal: 0,
+        maxd: -1e9,
+        inv: 0,
+        disp: "",
+      };
+      m.set(o.ac, a);
+    }
+    a.bk[o.b] += o.bal;
+    a.bal += o.bal;
+    if (o.dd > a.maxd) a.maxd = o.dd;
+    a.inv++;
+    if (o.disp) a.disp = "Y";
+  }
+  return [...m.values()];
+}
+
 // ---------- 12. STOCK AGEING ----------
 export function StockAgeingTab({ other }: { other: OtherData }) {
   const snaps = other.ageing;
@@ -55,8 +226,10 @@ export function StockAgeingTab({ other }: { other: OtherData }) {
 
   const cur = useMemo(() => snaps.find((s) => s.date === snapDate) ?? snaps[0] ?? null, [snaps, snapDate]);
 
-  const computed = useMemo(() => {
+  const baseData = useMemo(() => {
     if (!cur) return null;
+    const sectionSet = new Set<string>();
+    const brandSet = new Set<string>();
     const base = cur.rows.map((r, idx) => {
       const tp = r[10];
       const cost = r[11];
@@ -75,6 +248,8 @@ export function StockAgeingTab({ other }: { other: OtherData }) {
                 ? "Watch"
                 : "OK";
       const unsold = tp && uc != null ? (rate > 0 ? Math.max(0, tp - rate * Math.max(rem, 0)) : tp) * uc : 0;
+      sectionSet.add(r[0]);
+      brandSet.add(r[3]);
       return {
         idx,
         sec: r[0],
@@ -93,6 +268,7 @@ export function StockAgeingTab({ other }: { other: OtherData }) {
         exp: r[13],
         rem,
         remk: r[15],
+        isReturn: /RETURN/i.test(r[15]),
         rate,
         par: r[17],
         clear,
@@ -101,51 +277,82 @@ export function StockAgeingTab({ other }: { other: OtherData }) {
         bk: expiryBucketOf(rem),
       };
     });
+    return {
+      base,
+      sections: [...sectionSet].sort(),
+      brands: [...brandSet].sort(),
+    };
+  }, [cur]);
 
-    const sections = [...new Set(base.map((o) => o.sec))].sort();
-    const brands = [...new Set(base.map((o) => o.brand))].sort();
+  const computed = useMemo(() => {
+    if (!baseData) return null;
+    const { base, sections, brands } = baseData;
     const rows = base.filter(
       (o) =>
         (!secFilter || o.sec === secFilter) &&
         (!brandFilter || o.brand === brandFilter) &&
         (!bucketFilter || o.bk === bucketFilter) &&
-        (!remkFilter || (remkFilter === "MR" ? /RETURN/i.test(o.remk) : !/RETURN/i.test(o.remk))),
+        (!remkFilter || (remkFilter === "MR" ? o.isReturn : !o.isReturn)),
     );
 
-    const sumCost = (a: typeof rows) => a.reduce((s, o) => s + (o.cost ?? 0), 0);
-    const tv = sumCost(rows);
-    const weightedDays = rows.length ? rows.reduce((s, o) => s + (o.rem ?? 0) * (o.cost ?? 0), 0) / (tv || 1) : Number.NaN;
-    const retCost = sumCost(rows.filter((o) => /RETURN/i.test(o.remk)));
+    let tv = 0;
+    let weightedNum = 0;
+    let retCost = 0;
+    let exp30 = 0;
+    let exp60 = 0;
+    let exp90 = 0;
+    let unsoldTotal = 0;
+    const uniqueItemSet = new Set<string>();
+    const secBuckets = new Map<string, Float64Array>();
+    for (const s of sections) secBuckets.set(s, new Float64Array(EXPIRY_BUCKET_LABELS.length));
+    const brandMap = new Map<string, number>();
+    const expMonthSet = new Set<string>();
+    const hm = new Map<string, number>();
 
-    const bks = ["Expired", ...EXPIRY_BUCKETS.map((b) => b[2])];
+    for (const o of rows) {
+      const c = o.cost ?? 0;
+      tv += c;
+      weightedNum += (o.rem ?? 0) * c;
+      if (o.isReturn) retCost += c;
+      if (o.rem <= 30) exp30 += c;
+      else if (o.rem <= 60) exp60 += c;
+      else if (o.rem <= 90) exp90 += c;
+      unsoldTotal += o.unsold;
+      uniqueItemSet.add(o.ic);
+
+      const bi = EXPIRY_BUCKET_INDEX.get(o.bk);
+      const sb = secBuckets.get(o.sec);
+      if (bi !== undefined && sb) sb[bi] += c;
+
+      brandMap.set(o.brand, (brandMap.get(o.brand) ?? 0) + c);
+      if (o.exp) {
+        const ym = o.exp.slice(0, 7);
+        expMonthSet.add(ym);
+        const key = `${o.brand}|${ym}`;
+        hm.set(key, (hm.get(key) ?? 0) + c);
+      }
+    }
+
+    const weightedDays = rows.length ? weightedNum / (tv || 1) : Number.NaN;
     const bucketChart = {
-      labels: bks,
+      labels: [...EXPIRY_BUCKET_LABELS],
       datasets: sections.map((s, k) => ({
         label: s,
         backgroundColor: PALETTE[k % PALETTE.length],
-        data: bks.map((b) => rows.filter((o) => o.sec === s && o.bk === b).reduce((a, o) => a + (o.cost ?? 0), 0)),
+        data: Array.from(secBuckets.get(s)!),
       })),
     };
 
-    const brandMap = new Map<string, number>();
-    for (const o of rows) brandMap.set(o.brand, (brandMap.get(o.brand) ?? 0) + (o.cost ?? 0));
-    const topBrands = [...brandMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+    const sortedBrands = [...brandMap.entries()].sort((a, b) => b[1] - a[1]);
+    const topBrands = sortedBrands.slice(0, 15);
     const brandChart = {
       labels: topBrands.map((x) => x[0]),
       datasets: [{ label: "Cost", data: topBrands.map((x) => x[1]), backgroundColor: "#d64545" }],
     };
 
-    const expMonths = [...new Set(rows.map((o) => o.exp?.slice(0, 7)).filter((x): x is string => Boolean(x)))].sort();
-    const expBrands = [...new Set(rows.map((o) => o.brand))];
-    const hm = new Map<string, number>();
-    for (const o of rows) {
-      if (o.exp) {
-        const key = `${o.brand}|${o.exp.slice(0, 7)}`;
-        hm.set(key, (hm.get(key) ?? 0) + (o.cost ?? 0));
-      }
-    }
-    const heatRows = expBrands
-      .map((b) => ({ label: b, values: expMonths.map((m) => hm.get(`${b}|${m}`) ?? 0) }))
+    const expMonths = [...expMonthSet].sort();
+    const heatRows = sortedBrands
+      .map(([b]) => ({ label: b, values: expMonths.map((m) => hm.get(`${b}|${m}`) ?? 0) }))
       .sort((a, b) => b.values.reduce((x, y) => x + y, 0) - a.values.reduce((x, y) => x + y, 0))
       .slice(0, 30);
 
@@ -154,19 +361,19 @@ export function StockAgeingTab({ other }: { other: OtherData }) {
       brands,
       rows,
       tv,
-      uniqueItems: new Set(rows.map((o) => o.ic)).size,
-      exp30: sumCost(rows.filter((o) => o.rem <= 30)),
-      exp60: sumCost(rows.filter((o) => o.rem > 30 && o.rem <= 60)),
-      exp90: sumCost(rows.filter((o) => o.rem > 60 && o.rem <= 90)),
+      uniqueItems: uniqueItemSet.size,
+      exp30,
+      exp60,
+      exp90,
       weightedDays,
       retCost,
-      unsoldTotal: rows.reduce((s, o) => s + o.unsold, 0),
+      unsoldTotal,
       bucketChart,
       brandChart,
       heatCols: expMonths.map((m) => `${MONTH_NAMES[Number(m.slice(5)) - 1]}-${m.slice(2, 4)}`),
       heatRows,
     };
-  }, [cur, secFilter, brandFilter, bucketFilter, remkFilter]);
+  }, [baseData, secFilter, brandFilter, bucketFilter, remkFilter]);
 
   if (!cur || !computed) {
     return <div className="note">No stock ageing files found.</div>;
@@ -242,19 +449,11 @@ export function StockAgeingTab({ other }: { other: OtherData }) {
       <div className="grid">
         <div className="card">
           <h3>Cost by expiry bucket &amp; section</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.bucketChart}
-            options={{ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.bucketChart} options={STOCK_AGEING_BUCKET_OPTIONS} />
         </div>
         <div className="card">
           <h3>Top 15 brands by cost under ageing</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.brandChart}
-            options={{ indexAxis: "y", scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.brandChart} options={STOCK_AGEING_BRAND_OPTIONS} />
         </div>
       </div>
 
@@ -324,20 +523,26 @@ export function StockPositionTab({ other }: { other: OtherData }) {
   const [link, setLink] = useState(true);
   const [pick, setPick] = useState<string | null>(null);
 
-  const computed = useMemo(() => {
-    const lines = other.stock.map((r) => ({
-      ic: r[0],
-      desc: r[1],
-      brand: r[2],
-      co: r[3],
-      typ: r[4],
-      par: r[5],
-      pdesc: r[6],
-      q: r[7],
-      al: r[8],
-      val: r[9],
-      rate: r[10],
-    }));
+  const basePosition = useMemo(() => {
+    const companySet = new Set<string>();
+    const brandSet = new Set<string>();
+    const lines = other.stock.map((r) => {
+      companySet.add(r[3]);
+      brandSet.add(r[2]);
+      return {
+        ic: r[0],
+        desc: r[1],
+        brand: r[2],
+        co: r[3],
+        typ: r[4],
+        par: r[5],
+        pdesc: r[6],
+        q: r[7],
+        al: r[8],
+        val: r[9],
+        rate: r[10],
+      };
+    });
 
     const fam = new Map<
       string,
@@ -382,17 +587,61 @@ export function StockPositionTab({ other }: { other: OtherData }) {
       };
     });
 
+    return {
+      lines,
+      rows,
+      companies: [...companySet].sort(),
+      brands: [...brandSet].sort(),
+    };
+  }, [other.stock, link]);
+
+  const computed = useMemo(() => {
+    const { lines, rows, companies, brands } = basePosition;
     const filtered = rows.filter(
       (o) => (!co || o.co === co) && (!brand || o.brand === brand) && (!status || o.st === status),
     );
-    const sumVal = (a: typeof filtered) => a.reduce((s, o) => s + o.val, 0);
-    const tv = sumVal(filtered);
-    const unlinkedNoSales = lines
-      .filter((l) => (!co || l.co === co) && (!brand || l.brand === brand) && l.q > 0 && l.rate <= 0)
-      .reduce((s, l) => s + l.val, 0);
-    const linkedNoSales = sumVal(filtered.filter((o) => o.st === "No recent sales"));
-    const over180 = sumVal(filtered.filter((o) => o.st === ">180 d"));
-    const movedRows = filtered.filter((o) => o.moved);
+
+    let unlinkedNoSales = 0;
+    for (const l of lines) {
+      if ((!co || l.co === co) && (!brand || l.brand === brand) && l.q > 0 && l.rate <= 0) {
+        unlinkedNoSales += l.val;
+      }
+    }
+
+    let tv = 0;
+    let totalQty = 0;
+    let totalAlloc = 0;
+    let totalCodes = 0;
+    let movedCount = 0;
+    let movedVal = 0;
+    let linkedNoSales = 0;
+    let over180 = 0;
+    const statusTotals = new Float64Array(COVER_STATUSES.length);
+    const bm = new Map<string, number>();
+    const dm = new Map<string, { d: string; val: number; q: number; n: number }>();
+
+    for (const o of filtered) {
+      tv += o.val;
+      totalQty += o.q;
+      totalAlloc += o.al;
+      totalCodes += o.n;
+      if (o.moved) {
+        movedCount++;
+        movedVal += o.val;
+      }
+      if (o.st === "No recent sales") linkedNoSales += o.val;
+      else if (o.st === ">180 d") over180 += o.val;
+
+      const si = COVER_STATUS_INDEX.get(o.st);
+      if (si !== undefined) statusTotals[si] += o.val;
+
+      bm.set(o.brand, (bm.get(o.brand) ?? 0) + o.val);
+      const a = dm.get(o.co) ?? { d: o.co, val: 0, q: 0, n: 0 };
+      a.val += o.val;
+      a.q += o.q;
+      a.n++;
+      dm.set(o.co, a);
+    }
 
     const statusChart = {
       labels: [...COVER_STATUSES],
@@ -400,27 +649,17 @@ export function StockPositionTab({ other }: { other: OtherData }) {
         {
           label: "Stock value",
           backgroundColor: ["#1f9d55", "#5aa02c", "#e1c11a", "#e19a1a", "#d64545", "#7a8a99", "#c2569b"],
-          data: COVER_STATUSES.map((s) => sumVal(filtered.filter((o) => o.st === s))),
+          data: Array.from(statusTotals),
         },
       ],
     };
 
-    const bm = new Map<string, number>();
-    for (const o of filtered) bm.set(o.brand, (bm.get(o.brand) ?? 0) + o.val);
     const topBrands = [...bm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
     const brandChart = {
       labels: topBrands.map((x) => x[0]),
       datasets: [{ label: "Value", data: topBrands.map((x) => x[1]), backgroundColor: "#2f5fd0" }],
     };
 
-    const dm = new Map<string, { d: string; val: number; q: number; n: number }>();
-    for (const o of filtered) {
-      const a = dm.get(o.co) ?? { d: o.co, val: 0, q: 0, n: 0 };
-      a.val += o.val;
-      a.q += o.q;
-      a.n++;
-      dm.set(o.co, a);
-    }
     const coList = [...dm.values()];
     const coChart = {
       labels: coList.map((x) => x.d),
@@ -428,16 +667,16 @@ export function StockPositionTab({ other }: { other: OtherData }) {
     };
 
     return {
-      companies: [...new Set(lines.map((l) => l.co))].sort(),
-      brands: [...new Set(lines.map((l) => l.brand))].sort(),
+      companies,
+      brands,
       rows,
       filtered,
       tv,
-      totalQty: filtered.reduce((s, o) => s + o.q, 0),
-      totalAlloc: filtered.reduce((s, o) => s + o.al, 0),
-      totalCodes: filtered.reduce((s, o) => s + o.n, 0),
-      movedCount: movedRows.length,
-      movedVal: sumVal(movedRows),
+      totalQty,
+      totalAlloc,
+      totalCodes,
+      movedCount,
+      movedVal,
       unlinkedNoSales,
       linkedNoSales,
       over180,
@@ -446,7 +685,7 @@ export function StockPositionTab({ other }: { other: OtherData }) {
       coList,
       coChart,
     };
-  }, [other.stock, co, brand, status, link]);
+  }, [basePosition, co, brand, status]);
 
   const pickedRow = useMemo(() => computed.rows.find((r) => r.key === pick) ?? null, [computed.rows, pick]);
 
@@ -500,26 +739,18 @@ export function StockPositionTab({ other }: { other: OtherData }) {
       <div className="grid">
         <div className="card">
           <h3>Stock value by cover status</h3>
-          <ChartCanvas type="bar" data={computed.statusChart} options={{ plugins: { legend: { display: false } } }} />
+          <ChartCanvas type="bar" data={computed.statusChart} options={STOCK_POS_STATUS_OPTIONS} />
         </div>
         <div className="card">
           <h3>Top 15 brands by stock value</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.brandChart}
-            options={{ indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.brandChart} options={STOCK_POS_BRAND_OPTIONS} />
         </div>
       </div>
 
       <div className="grid">
         <div className="card">
           <h3>Stock value by company</h3>
-          <ChartCanvas
-            type="doughnut"
-            data={computed.coChart}
-            options={{ plugins: { legend: { display: true, position: "right" }, tooltip: { callbacks: { label: (c: { label: string; raw: number }) => `${c.label}: ${formatNumber(c.raw)}` } } } }}
-          />
+          <ChartCanvas type="doughnut" data={computed.coChart} options={STOCK_POS_CO_OPTIONS} />
         </div>
         <div className="card">
           <h3>Company summary</h3>
@@ -629,16 +860,24 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
   const [pickAcc, setPickAcc] = useState<string | null>(null);
   const [pickLegal, setPickLegal] = useState<string | null>(null);
 
-  const all = useMemo(
-    () =>
-      other.ar.map((r, idx) => ({
+  const { all, filterOpts } = useMemo(() => {
+    const groupSet = new Set<string>();
+    const tlSet = new Set<string>();
+    const acctSet = new Set<string>();
+    const list: ArLine[] = other.ar.map((r, idx) => {
+      const tlVal = r[4] || "(none)";
+      const acctVal = r[5] || "(none)";
+      groupSet.add(r[2]);
+      tlSet.add(tlVal);
+      acctSet.add(acctVal);
+      return {
         idx,
         ac: r[0],
         name: r[1],
         grp: r[2],
         sv: r[3],
-        tl: r[4] || "(none)",
-        acct: r[5] || "(none)",
+        tl: tlVal,
+        acct: acctVal,
         stop: r[6],
         disp: r[7],
         lim: r[8],
@@ -653,142 +892,137 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
         lp: r[17],
         lt: r[18],
         b: arBucketIndex(r[13]),
-      })),
-    [other.ar],
-  );
-
-  const filterOpts = useMemo(
-    () => ({
-      groups: [...new Set(all.map((o) => o.grp))].sort(),
-      teamLeads: [...new Set(all.map((o) => o.tl))].sort(),
-      accountants: [...new Set(all.map((o) => o.acct))].sort(),
-    }),
-    [all],
-  );
+      };
+    });
+    return {
+      all: list,
+      filterOpts: {
+        groups: [...groupSet].sort(),
+        teamLeads: [...tlSet].sort(),
+        accountants: [...acctSet].sort(),
+      },
+    };
+  }, [other.ar]);
 
   const computed = useMemo(() => {
-    const f = all.filter((o) => (!grp || o.grp === grp) && (!tl || o.tl === tl) && (!acct || o.acct === acct));
-    const reg = f.filter((o) => !o.lg);
-    const leg = f.filter((o) => o.lg);
-    const v = view === "all" ? f : view === "legal" ? leg : reg;
-
-    const sumBal = (a: typeof f) => a.reduce((s, o) => s + o.bal, 0);
-    const T = sumBal(f);
-    const TR = sumBal(reg);
-    const TL = sumBal(leg);
-    const OD = sumBal(reg.filter((o) => o.dd > 0));
+    const f: ArLine[] = [];
+    const reg: ArLine[] = [];
+    const leg: ArLine[] = [];
+    let T = 0;
+    let TR = 0;
+    let TL = 0;
+    let OD = 0;
+    let wdNum = 0;
 
     const bkR = new Array<number>(8).fill(0);
     const bkL = new Array<number>(8).fill(0);
     const nR = new Array<number>(8).fill(0);
     const nL = new Array<number>(8).fill(0);
     const aR = Array.from({ length: 8 }, () => new Set<string>());
-
-    for (const o of reg) {
-      bkR[o.b] += o.bal;
-      nR[o.b]++;
-      aR[o.b].add(o.ac);
-    }
-    for (const o of leg) {
-      bkL[o.b] += o.bal;
-      nL[o.b]++;
-    }
-
-    const mkAcc = (rows: typeof f) => {
-      const m = new Map<
-        string,
-        {
-          ac: string;
-          name: string;
-          grp: string;
-          tl: string;
-          sv: string;
-          stop: string;
-          lim: number;
-          ldays: number;
-          pdc: number;
-          lg: number;
-          lp: string;
-          lt: string;
-          bk: number[];
-          bal: number;
-          maxd: number;
-          inv: number;
-          disp: string;
-        }
-      >();
-      for (const o of rows) {
-        let a = m.get(o.ac);
-        if (!a) {
-          a = {
-            ac: o.ac,
-            name: o.name,
-            grp: o.grp,
-            tl: o.tl,
-            sv: o.sv,
-            stop: o.stop,
-            lim: o.lim,
-            ldays: o.ldays,
-            pdc: o.pdc,
-            lg: o.lg,
-            lp: o.lp,
-            lt: o.lt,
-            bk: new Array<number>(8).fill(0),
-            bal: 0,
-            maxd: -1e9,
-            inv: 0,
-            disp: "",
-          };
-          m.set(o.ac, a);
-        }
-        a.bk[o.b] += o.bal;
-        a.bal += o.bal;
-        a.maxd = Math.max(a.maxd, o.dd);
-        a.inv++;
-        if (o.disp) a.disp = "Y";
-      }
-      return [...m.values()];
-    };
-
-    const alR = mkAcc(reg);
-    const al = mkAcc(v);
-    const stopRows = alR.filter((a) => a.stop !== "Credit Allowed");
-    const stopV = stopRows.reduce((s, a) => s + a.bal, 0);
-    const overLimit = alR.filter((a) => a.lim > 0 && a.bal > a.lim);
-    const wd = TR ? reg.reduce((s, o) => s + Math.max(o.dd, 0) * o.bal, 0) / TR : 0;
-    const o90 = bkR.slice(4).reduce((a, b) => a + b, 0);
-
-    const bucketTable = AR_BUCKETS.map((b, i) => ({ i, b, reg: bkR[i], nr: nR[i], ac: aR[i].size, leg: bkL[i], nl: nL[i] }));
-
     const lm = new Map<string, { lp: string; lt: string; accs: Set<string>; inv: number; bk: number[]; bal: number; old: string }>();
-    for (const o of leg) {
-      let a = lm.get(o.lp);
-      if (!a) {
-        a = { lp: o.lp, lt: o.lt, accs: new Set(), inv: 0, bk: new Array<number>(8).fill(0), bal: 0, old: "9999" };
-        lm.set(o.lp, a);
+
+    for (const o of all) {
+      if ((grp && o.grp !== grp) || (tl && o.tl !== tl) || (acct && o.acct !== acct)) continue;
+      f.push(o);
+      T += o.bal;
+      if (o.lg) {
+        leg.push(o);
+        TL += o.bal;
+        bkL[o.b] += o.bal;
+        nL[o.b]++;
+
+        let lpEntry = lm.get(o.lp);
+        if (!lpEntry) {
+          lpEntry = { lp: o.lp, lt: o.lt, accs: new Set(), inv: 0, bk: new Array<number>(8).fill(0), bal: 0, old: "9999" };
+          lm.set(o.lp, lpEntry);
+        }
+        lpEntry.accs.add(o.ac);
+        lpEntry.inv++;
+        lpEntry.bk[o.b] += o.bal;
+        lpEntry.bal += o.bal;
+        if (o.doc && o.doc < lpEntry.old) lpEntry.old = o.doc;
+      } else {
+        reg.push(o);
+        TR += o.bal;
+        if (o.dd > 0) {
+          OD += o.bal;
+          wdNum += o.dd * o.bal;
+        }
+        bkR[o.b] += o.bal;
+        nR[o.b]++;
+        aR[o.b].add(o.ac);
       }
-      a.accs.add(o.ac);
-      a.inv++;
-      a.bk[o.b] += o.bal;
-      a.bal += o.bal;
-      if (o.doc && o.doc < a.old) a.old = o.doc;
     }
+
+    const v = view === "all" ? f : view === "legal" ? leg : reg;
+
+    const alR = groupArAccounts(reg);
+    const al = view === "reg" ? alR : groupArAccounts(v);
+    let stopCount = 0;
+    let stopV = 0;
+    let overLimitCount = 0;
+    let pdcTotal = 0;
+    for (const a of alR) {
+      if (a.stop !== "Credit Allowed") {
+        stopCount++;
+        stopV += a.bal;
+      }
+      if (a.lim > 0 && a.bal > a.lim) overLimitCount++;
+      pdcTotal += a.pdc;
+    }
+
+    const wd = TR ? wdNum / TR : 0;
+    const o90 = bkR[4] + bkR[5] + bkR[6] + bkR[7];
+    const bucketTable = AR_BUCKETS.map((b, i) => ({ i, b, reg: bkR[i], nr: nR[i], ac: aR[i].size, leg: bkL[i], nl: nL[i] }));
     const legalParties = [...lm.values()].map((a) => ({ ...a, n: a.accs.size }));
 
+    // Single pass over v computes group totals, group x bucket matrix, team-lead summary, and salesman summary.
     const gm = new Map<string, number>();
-    for (const o of v) gm.set(o.grp, (gm.get(o.grp) ?? 0) + o.bal);
+    const groupBuckets = new Map<string, Float64Array>();
+    const tlMap = new Map<string, { k: string; bal: number; od: number; acc: Set<string> }>();
+    const svMap = new Map<string, { k: string; bal: number; od: number; acc: Set<string> }>();
+
+    for (const o of v) {
+      gm.set(o.grp, (gm.get(o.grp) ?? 0) + o.bal);
+      let gb = groupBuckets.get(o.grp);
+      if (!gb) {
+        gb = new Float64Array(8);
+        groupBuckets.set(o.grp, gb);
+      }
+      gb[o.b] += o.bal;
+
+      let tlAgg = tlMap.get(o.tl);
+      if (!tlAgg) {
+        tlAgg = { k: o.tl, bal: 0, od: 0, acc: new Set() };
+        tlMap.set(o.tl, tlAgg);
+      }
+      tlAgg.bal += o.bal;
+      if (o.dd > 0) tlAgg.od += o.bal;
+      tlAgg.acc.add(o.ac);
+
+      const svKey = o.sv || "(none)";
+      let svAgg = svMap.get(svKey);
+      if (!svAgg) {
+        svAgg = { k: svKey, bal: 0, od: 0, acc: new Set() };
+        svMap.set(svKey, svAgg);
+      }
+      svAgg.bal += o.bal;
+      if (o.dd > 0) svAgg.od += o.bal;
+      svAgg.acc.add(o.ac);
+    }
+
     const topGroups = [...gm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map((x) => x[0]);
     const groupChart = {
       labels: topGroups,
       datasets: AR_BUCKETS.map((b, i) => ({
         label: b,
         backgroundColor: AR_COLORS[i],
-        data: topGroups.map((g) => v.filter((o) => o.grp === g && o.b === i).reduce((s, o) => s + o.bal, 0)),
+        data: topGroups.map((g) => groupBuckets.get(g)?.[i] ?? 0),
       })),
     };
 
     const topOverdue = al
-      .map((a) => ({ ...a, od: a.bk.slice(1).reduce((x, y) => x + y, 0) }))
+      .map((a) => ({ ...a, od: a.bk[1] + a.bk[2] + a.bk[3] + a.bk[4] + a.bk[5] + a.bk[6] + a.bk[7] }))
       .sort((a, b) => b.od - a.od)
       .slice(0, 15);
     const overdueChart = {
@@ -796,18 +1030,8 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
       datasets: [{ label: "Overdue", data: topOverdue.map((a) => a.od), backgroundColor: "#d64545" }],
     };
 
-    const byKey = (kf: (o: (typeof v)[number]) => string) => {
-      const m = new Map<string, { k: string; bal: number; od: number; acc: Set<string> }>();
-      for (const o of v) {
-        const k = kf(o);
-        const a = m.get(k) ?? { k, bal: 0, od: 0, acc: new Set() };
-        a.bal += o.bal;
-        if (o.dd > 0) a.od += o.bal;
-        a.acc.add(o.ac);
-        m.set(k, a);
-      }
-      return [...m.values()].map((a) => ({ k: a.k, bal: a.bal, od: a.od, n: a.acc.size }));
-    };
+    const byTeamLead = [...tlMap.values()].map((a) => ({ k: a.k, bal: a.bal, od: a.od, n: a.acc.size }));
+    const bySalesman = [...svMap.values()].map((a) => ({ k: a.k, bal: a.bal, od: a.od, n: a.acc.size }));
 
     return {
       v,
@@ -823,10 +1047,10 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
       wd,
       alR,
       al,
-      stopCount: stopRows.length,
+      stopCount,
       stopV,
-      overLimitCount: overLimit.length,
-      pdcTotal: alR.reduce((s, a) => s + a.pdc, 0),
+      overLimitCount,
+      pdcTotal,
       bucketTable,
       legalParties,
       bucketChart: {
@@ -838,12 +1062,20 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
       },
       groupChart,
       overdueChart,
-      byTeamLead: byKey((o) => o.tl),
-      bySalesman: byKey((o) => o.sv || "(none)"),
-      legalAccounts: pickLegal ? mkAcc(leg.filter((o) => o.lp === pickLegal)) : [],
-      pickedInvoices: pickAcc ? v.filter((o) => o.ac === pickAcc) : [],
+      byTeamLead,
+      bySalesman,
     };
-  }, [all, grp, tl, acct, view, pickLegal, pickAcc]);
+  }, [all, grp, tl, acct, view]);
+
+  // Keep row-selection drill-downs outside the main 44k-row memo so clicking a row is instant.
+  const legalAccounts = useMemo(
+    () => (pickLegal ? groupArAccounts(computed.leg.filter((o) => o.lp === pickLegal)) : []),
+    [computed.leg, pickLegal],
+  );
+  const pickedInvoices = useMemo(
+    () => (pickAcc ? computed.v.filter((o) => o.ac === pickAcc) : []),
+    [computed.v, pickAcc],
+  );
 
   const summaryCols = (header: string): TableColumn<{ k: string; bal: number; od: number; n: number }>[] => [
     { header, left: true, value: (a) => a.k },
@@ -910,11 +1142,7 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
       <div className="grid">
         <div className="card">
           <h3>Ageing buckets — regular vs legal</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.bucketChart}
-            options={{ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.bucketChart} options={AR_BUCKET_OPTIONS} />
         </div>
         <div className="card">
           <h3>Ageing bucket table</h3>
@@ -965,7 +1193,7 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
           onRowClick={(a) => setPickLegal(a.lp)}
           isSelected={(a) => pickLegal === a.lp}
         />
-        {pickLegal && computed.legalAccounts.length > 0 && (
+        {pickLegal && legalAccounts.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <DataTable
               columns={(n) => [
@@ -977,7 +1205,7 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
                 { header: "Max days late", value: (a) => a.maxd },
                 { header: "Stop status", left: true, value: (a) => a.stop },
               ]}
-              rows={computed.legalAccounts}
+              rows={legalAccounts}
               rowKey={(a) => a.ac}
               searchable={false}
               defaultSortCol={3}
@@ -990,19 +1218,11 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
       <div className="grid">
         <div className="card">
           <h3>Ageing by group — top 15 ({view === "reg" ? "regular" : view === "legal" ? "legal" : "all"})</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.groupChart}
-            options={{ indexAxis: "y", scales: { x: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } }, y: { stacked: true, grid: { display: false } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.groupChart} options={AR_GROUP_OPTIONS} />
         </div>
         <div className="card">
           <h3>Top 15 overdue accounts</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.overdueChart}
-            options={{ indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.overdueChart} options={AR_OVERDUE_OPTIONS} />
         </div>
       </div>
 
@@ -1060,7 +1280,7 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
 
       <div className="card">
         <h3>
-          {pickAcc ? `Invoices — ${pickAcc} ${computed.pickedInvoices[0]?.name ?? ""}` : "Select an account"}
+          {pickAcc ? `Invoices — ${pickAcc} ${pickedInvoices[0]?.name ?? ""}` : "Select an account"}
         </h3>
         {pickAcc && (
           <DataTable
@@ -1072,7 +1292,7 @@ export function ArAgeingTab({ other }: { other: OtherData }) {
               n("Days overdue", (o) => o.dd, (x) => (x > 0 ? <span className="warn">{x}</span> : x)),
               { header: "Bucket", left: true, value: (o) => o.b, render: (o) => AR_BUCKETS[o.b] },
             ]}
-            rows={computed.pickedInvoices}
+            rows={pickedInvoices}
             rowKey={(o) => `${o.no}-${o.idx}`}
             searchable={false}
             defaultSortCol={4}
@@ -1202,29 +1422,8 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
       return [...m.values()];
     };
 
-    const pickedTruck = filtered.find((o) => o.no === pick) ?? null;
-    let pickChart: Record<string, unknown> | null = null;
-    if (pickedTruck) {
-      const pmn = new Map<number, number>();
-      const pmd = new Map<number, number>();
-      if (pickedTruck.di != null) {
-        for (const r of sales.k9) {
-          if (r[0] === pickedTruck.di) {
-            pmn.set(r[1], r[2]);
-            pmd.set(r[1], r[3]);
-          }
-        }
-      }
-      pickChart = {
-        labels: rm.map((m) => monthLabel(sales.months, partialSet, m)),
-        datasets: [
-          { label: "Net sales", data: rm.map((m) => pmn.get(m) ?? 0), backgroundColor: "#2f5fd0" },
-          { type: "line", label: "Invoices", yAxisID: "y1", borderColor: "#e19a1a", backgroundColor: "#e19a1a", data: rm.map((m) => pmd.get(m) ?? 0) },
-        ],
-      };
-    }
-
     return {
+      rm,
       groups: [...new Set(trucks.map((o) => o.grp))].sort(),
       types: [...new Set(trucks.map((o) => o.type))].sort(),
       filtered,
@@ -1247,10 +1446,33 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
       },
       byGroup: aggBy((o) => o.grp),
       byType: aggBy((o) => o.type),
-      pickedTruck,
-      pickChart,
     };
-  }, [other.ttd, sales, fleetByNo, fromM, toM, grp, typ, pick, partialSet]);
+  }, [other.ttd, other.fleetExpenses, sales.drivers, sales.k9, sales.months, fleetByNo, fromM, toM, grp, typ, partialSet]);
+
+  const { pickedTruck, pickChart } = useMemo(() => {
+    const truck = computed.filtered.find((o) => o.no === pick) ?? null;
+    if (!truck) return { pickedTruck: null, pickChart: null };
+    const pmn = new Map<number, number>();
+    const pmd = new Map<number, number>();
+    if (truck.di != null) {
+      for (const r of sales.k9) {
+        if (r[0] === truck.di) {
+          pmn.set(r[1], r[2]);
+          pmd.set(r[1], r[3]);
+        }
+      }
+    }
+    return {
+      pickedTruck: truck,
+      pickChart: {
+        labels: computed.rm.map((m) => monthLabel(sales.months, partialSet, m)),
+        datasets: [
+          { label: "Net sales", data: computed.rm.map((m) => pmn.get(m) ?? 0), backgroundColor: "#2f5fd0" },
+          { type: "line", label: "Invoices", yAxisID: "y1", borderColor: "#e19a1a", backgroundColor: "#e19a1a", data: computed.rm.map((m) => pmd.get(m) ?? 0) },
+        ],
+      },
+    };
+  }, [computed.filtered, computed.rm, pick, sales.k9, sales.months, partialSet]);
 
   const groupCols = (h: string): TableColumn<{ k: string; t: number; n: number; docs: number; act: number }>[] => [
     { header: h, left: true, value: (a) => a.k },
@@ -1319,27 +1541,11 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
       <div className="grid">
         <div className="card">
           <h3>Net sales delivered by truck / driver</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.topChart}
-            tall
-            options={{ indexAxis: "y", plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false }, ticks: { font: { size: 10 } } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.topChart} tall options={TTD_TOP_OPTIONS} />
         </div>
         <div className="card">
           <h3>Monthly delivered sales &amp; invoices (selected trucks)</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.monthlyChart}
-            tall
-            options={{
-              scales: {
-                y: { ticks: { callback: (v: number) => formatCompact(v) } },
-                y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => formatCompact(v) } },
-                x: { grid: { display: false } },
-              },
-            }}
-          />
+          <ChartCanvas type="bar" data={computed.monthlyChart} tall options={TTD_MONTHLY_OPTIONS} />
         </div>
       </div>
 
@@ -1388,24 +1594,11 @@ export function TtdTrucksTab({ other, sales }: { other: OtherData; sales: SalesD
 
       <div className="card">
         <h3>
-          {computed.pickedTruck
-            ? `${computed.pickedTruck.no} — ${computed.pickedTruck.drv} · ${computed.pickedTruck.model} ${computed.pickedTruck.type} · ${computed.pickedTruck.remark}`
+          {pickedTruck
+            ? `${pickedTruck.no} — ${pickedTruck.drv} · ${pickedTruck.model} ${pickedTruck.type} · ${pickedTruck.remark}`
             : "Select a truck"}
         </h3>
-        {computed.pickChart && (
-          <ChartCanvas
-            type="bar"
-            data={computed.pickChart}
-            height={240}
-            options={{
-              scales: {
-                y: { ticks: { callback: (v: number) => formatCompact(v) } },
-                y1: { position: "right", grid: { display: false } },
-                x: { grid: { display: false } },
-              },
-            }}
-          />
-        )}
+        {pickChart && <ChartCanvas type="bar" data={pickChart} height={240} options={TTD_PICK_OPTIONS} />}
       </div>
     </div>
   );
@@ -1418,76 +1611,158 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
   const [typ, setTyp] = useState("");
   const [purpose, setPurpose] = useState("");
 
-  const fleet = useMemo(
-    () =>
-      other.fleet.map((r) => {
-        const dReg = daysDiffFrom(other.fleetDate, r[13]);
-        const dIns = daysDiffFrom(other.fleetDate, r[14]);
-        const dMun = daysDiffFrom(other.fleetDate, r[17]);
-        const dTraf = daysDiffFrom(other.fleetDate, r[18]);
-        const exp = other.fleetExpenses?.[r[0]];
-        return {
-          no: r[0],
-          status: r[1] || "n/a",
-          model: r[2] || "",
-          cat: r[3] || "",
-          type: r[4] || "n/a",
-          ton: r[6],
-          purpose: r[9] || "n/a",
-          div: r[10] || "n/a",
-          user: r[11] || "",
-          sup: r[12] || "",
-          year: r[16],
-          age: r[16] ? 2026 - r[16] : null,
-          woqod: r[19],
-          tail: r[20],
-          gps: r[21],
-          chiller: r[22] || "",
-          amc: r[23],
-          dReg,
-          dIns,
-          dMun,
-          dTraf,
-          worst: Math.min(...[dReg, dIns, dMun, dTraf].filter((x): x is number => x != null), 9999),
-          ytdExp: exp?.total ?? 0,
-          ytdFuel: exp?.fuel ?? 0,
-          ytdMaint: exp?.maintenance ?? 0,
-        };
-      }),
-    [other.fleet, other.fleetDate, other.fleetExpenses],
-  );
+  const { fleet, opts } = useMemo(() => {
+    const statusSet = new Set<string>();
+    const divSet = new Set<string>();
+    const typeSet = new Set<string>();
+    const purposeSet = new Set<string>();
+    const list = other.fleet.map((r) => {
+      const dReg = daysDiffFrom(other.fleetDate, r[13]);
+      const dIns = daysDiffFrom(other.fleetDate, r[14]);
+      const dMun = daysDiffFrom(other.fleetDate, r[17]);
+      const dTraf = daysDiffFrom(other.fleetDate, r[18]);
+      const exp = other.fleetExpenses?.[r[0]];
+      const stVal = r[1] || "n/a";
+      const typeVal = r[4] || "n/a";
+      const purposeVal = r[9] || "n/a";
+      const divVal = r[10] || "n/a";
+      statusSet.add(stVal);
+      divSet.add(divVal);
+      typeSet.add(typeVal);
+      purposeSet.add(purposeVal);
+      return {
+        no: r[0],
+        status: stVal,
+        model: r[2] || "",
+        cat: r[3] || "",
+        type: typeVal,
+        ton: r[6],
+        purpose: purposeVal,
+        div: divVal,
+        user: r[11] || "",
+        sup: r[12] || "",
+        year: r[16],
+        age: r[16] ? 2026 - r[16] : null,
+        woqod: r[19],
+        tail: r[20],
+        gps: r[21],
+        chiller: r[22] || "",
+        amc: r[23],
+        dReg,
+        dIns,
+        dMun,
+        dTraf,
+        worst: Math.min(...[dReg, dIns, dMun, dTraf].filter((x): x is number => x != null), 9999),
+        ytdExp: exp?.total ?? 0,
+        ytdFuel: exp?.fuel ?? 0,
+        ytdMaint: exp?.maintenance ?? 0,
+      };
+    });
+    return {
+      fleet: list,
+      opts: {
+        statuses: [...statusSet].sort(),
+        divs: [...divSet].sort(),
+        types: [...typeSet].sort(),
+        purposes: [...purposeSet].sort(),
+      },
+    };
+  }, [other.fleet, other.fleetDate, other.fleetExpenses]);
 
   const computed = useMemo(() => {
-    const f = fleet.filter(
-      (o) =>
-        (!status || o.status === status) &&
-        (!div || o.div === div) &&
-        (!typ || o.type === typ) &&
-        (!purpose || o.purpose === purpose),
-    );
-    const n = f.length;
-    const cnt = (fn: (o: (typeof f)[number]) => boolean) => f.filter(fn).length;
-    const by = (fn: (o: (typeof f)[number]) => string) => {
-      const m = new Map<string, number>();
-      for (const o of f) {
-        const k = fn(o);
-        m.set(k, (m.get(k) ?? 0) + 1);
+    const f: typeof fleet = [];
+    const alerts: typeof fleet = [];
+    let run = 0;
+    let sb = 0;
+    let hold = 0;
+    let oos = 0;
+    let ageSum = 0;
+    let ageCount = 0;
+    let old = 0;
+    let expReg = 0;
+    let soonReg = 0;
+    let expIns = 0;
+    let soonIns = 0;
+    let expMun = 0;
+    let withMun = 0;
+    let commLen = 0;
+    let gps = 0;
+    let sumExp = 0;
+    let sumFuel = 0;
+    let sumMaint = 0;
+
+    const sm = new Map<string, number>();
+    const divTotal = new Map<string, number>();
+    const divStatus = new Map<string, Map<string, number>>();
+    const typeMap = new Map<string, number>();
+    const yearMap = new Map<number, number>();
+    const makeMap = new Map<string, number>();
+    const docCounts = Array.from({ length: DOC_EXPIRY_BUCKETS.length }, () => [0, 0, 0, 0]);
+
+    for (const o of fleet) {
+      if (
+        (status && o.status !== status) ||
+        (div && o.div !== div) ||
+        (typ && o.type !== typ) ||
+        (purpose && o.purpose !== purpose)
+      ) {
+        continue;
       }
-      return m;
-    };
+      f.push(o);
+      if (o.worst <= 60) alerts.push(o);
+      if (o.status === "RUNNING") run++;
+      else if (o.status === "STAND BY") sb++;
+      else if (o.status === "HOLD") hold++;
+      else if (o.status === "OUT OF SERVICE") oos++;
 
-    const run = cnt((o) => o.status === "RUNNING");
-    const sb = cnt((o) => o.status === "STAND BY");
-    const hold = cnt((o) => o.status === "HOLD");
-    const oos = cnt((o) => o.status === "OUT OF SERVICE");
-    const ages = f.filter((o) => o.age != null);
-    const avgAge = ages.length ? ages.reduce((s, o) => s + (o.age ?? 0), 0) / ages.length : Number.NaN;
-    const old = cnt((o) => o.age != null && o.age >= 10);
-    const exp = (k: "dReg" | "dIns" | "dMun" | "dTraf") => cnt((o) => o[k] != null && o[k]! < 0);
-    const soon = (k: "dReg" | "dIns" | "dMun" | "dTraf") => cnt((o) => o[k] != null && o[k]! >= 0 && o[k]! <= 30);
-    const comm = f.filter((o) => o.purpose === "COMMERCIAL");
-    const gps = comm.filter((o) => isYes(o.gps)).length;
+      if (o.age != null) {
+        ageSum += o.age;
+        ageCount++;
+        if (o.age >= 10) old++;
+      }
+      if (o.dReg != null) {
+        if (o.dReg < 0) expReg++;
+        else if (o.dReg <= 30) soonReg++;
+      }
+      if (o.dIns != null) {
+        if (o.dIns < 0) expIns++;
+        else if (o.dIns <= 30) soonIns++;
+      }
+      if (o.dMun != null) {
+        withMun++;
+        if (o.dMun < 0) expMun++;
+      }
+      if (o.purpose === "COMMERCIAL") {
+        commLen++;
+        if (isYes(o.gps)) gps++;
+      }
+      sumExp += o.ytdExp;
+      sumFuel += o.ytdFuel;
+      sumMaint += o.ytdMaint;
 
+      sm.set(o.status, (sm.get(o.status) ?? 0) + 1);
+      divTotal.set(o.div, (divTotal.get(o.div) ?? 0) + 1);
+      let ds = divStatus.get(o.div);
+      if (!ds) {
+        ds = new Map<string, number>();
+        divStatus.set(o.div, ds);
+      }
+      ds.set(o.status, (ds.get(o.status) ?? 0) + 1);
+
+      typeMap.set(o.type, (typeMap.get(o.type) ?? 0) + 1);
+      if (o.year) yearMap.set(o.year, (yearMap.get(o.year) ?? 0) + 1);
+      const mk = `${o.model} ${o.cat}`.trim();
+      makeMap.set(mk, (makeMap.get(mk) ?? 0) + 1);
+
+      const docVals = [o.dReg, o.dIns, o.dMun, o.dTraf];
+      for (let di = 0; di < 4; di++) {
+        const bi = DOC_EXPIRY_INDEX.get(docExpiryBucket(docVals[di]));
+        if (bi !== undefined) docCounts[bi][di]++;
+      }
+    }
+
+    const n = f.length;
+    const avgAge = ageCount ? ageSum / ageCount : Number.NaN;
     const stc: Record<string, string> = {
       RUNNING: "#1f9d55",
       "STAND BY": "#e19a1a",
@@ -1495,30 +1770,17 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
       "OUT OF SERVICE": "#d64545",
       "n/a": "#b0b8c4",
     };
-    const sm = by((o) => o.status);
-    const dvs = [...by((o) => o.div).entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-    const sts = [...new Set(f.map((o) => o.status))];
-    const ty = [...by((o) => o.type).entries()].sort((a, b) => b[1] - a[1]);
-    const ym = [...by((o) => String(o.year ?? 0)).entries()]
-      .filter((x) => x[0] !== "0")
-      .sort((a, b) => Number(a[0]) - Number(b[0]));
-    const docs: [string, "dReg" | "dIns" | "dMun" | "dTraf"][] = [
-      ["Registration", "dReg"],
-      ["Insurance", "dIns"],
-      ["Municipality sticker", "dMun"],
-      ["Traffic sticker", "dTraf"],
-    ];
-    const ct = [...by((o) => `${o.model} ${o.cat}`.trim()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+    const dvs = [...divTotal.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    const sts = [...sm.keys()];
+    const ty = [...typeMap.entries()].sort((a, b) => b[1] - a[1]);
+    const ym = [...yearMap.entries()].sort((a, b) => a[0] - b[0]);
+    const docLabels = ["Registration", "Insurance", "Municipality sticker", "Traffic sticker"];
+    const ct = [...makeMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
 
     return {
-      opts: {
-        statuses: [...new Set(fleet.map((o) => o.status))].sort(),
-        divs: [...new Set(fleet.map((o) => o.div))].sort(),
-        types: [...new Set(fleet.map((o) => o.type))].sort(),
-        purposes: [...new Set(fleet.map((o) => o.purpose))].sort(),
-      },
+      opts,
       f,
-      alerts: f.filter((o) => o.worst <= 60),
+      alerts,
       n,
       run,
       sb,
@@ -1526,27 +1788,27 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
       oos,
       avgAge,
       old,
-      expReg: exp("dReg"),
-      soonReg: soon("dReg"),
-      expIns: exp("dIns"),
-      soonIns: soon("dIns"),
-      expMun: exp("dMun"),
-      withMun: f.filter((o) => o.dMun != null).length,
+      expReg,
+      soonReg,
+      expIns,
+      soonIns,
+      expMun,
+      withMun,
       gps,
-      commLen: comm.length,
-      sumExp: f.reduce((s, o) => s + o.ytdExp, 0),
-      sumFuel: f.reduce((s, o) => s + o.ytdFuel, 0),
-      sumMaint: f.reduce((s, o) => s + o.ytdMaint, 0),
+      commLen,
+      sumExp,
+      sumFuel,
+      sumMaint,
       cStatus: {
-        labels: [...sm.keys()],
-        datasets: [{ data: [...sm.values()], backgroundColor: [...sm.keys()].map((k) => stc[k] ?? "#7a8a99") }],
+        labels: sts,
+        datasets: [{ data: [...sm.values()], backgroundColor: sts.map((k) => stc[k] ?? "#7a8a99") }],
       },
       cDiv: {
         labels: dvs,
         datasets: sts.map((s) => ({
           label: s,
           backgroundColor: stc[s] ?? "#7a8a99",
-          data: dvs.map((d) => f.filter((o) => o.div === d && o.status === s).length),
+          data: dvs.map((d) => divStatus.get(d)?.get(s) ?? 0),
         })),
       },
       cType: {
@@ -1554,21 +1816,21 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
         datasets: [{ label: "Vehicles", data: ty.map((x) => x[1]), backgroundColor: "#2f5fd0" }],
       },
       cYear: {
-        labels: ym.map((x) => x[0]),
+        labels: ym.map((x) => String(x[0])),
         datasets: [
           {
             label: "Vehicles",
             data: ym.map((x) => x[1]),
-            backgroundColor: ym.map((x) => (2026 - Number(x[0]) >= 10 ? "#d64545" : 2026 - Number(x[0]) >= 6 ? "#e19a1a" : "#1f9d55")),
+            backgroundColor: ym.map((x) => (2026 - x[0] >= 10 ? "#d64545" : 2026 - x[0] >= 6 ? "#e19a1a" : "#1f9d55")),
           },
         ],
       },
       cDocs: {
-        labels: docs.map((d) => d[0]),
+        labels: docLabels,
         datasets: DOC_EXPIRY_BUCKETS.map((b, i) => ({
           label: b,
           backgroundColor: DOC_EXPIRY_COLORS[i],
-          data: docs.map((d) => f.filter((o) => docExpiryBucket(o[d[1]]) === b).length),
+          data: docCounts[i],
         })),
       },
       cMake: {
@@ -1576,7 +1838,7 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
         datasets: [{ label: "Vehicles", data: ct.map((x) => x[1]), backgroundColor: "#12a594" }],
       },
     };
-  }, [fleet, status, div, typ, purpose]);
+  }, [fleet, opts, status, div, typ, purpose]);
 
   const fleetCols = useMemo<TableColumn<(typeof computed.f)[number]>[]>(
     () => [
@@ -1678,33 +1940,33 @@ export function FleetOverviewTab({ other }: { other: OtherData }) {
       <div className="grid">
         <div className="card">
           <h3>Status mix</h3>
-          <ChartCanvas type="doughnut" data={computed.cStatus} options={{ plugins: { legend: { display: true, position: "right" } } }} />
+          <ChartCanvas type="doughnut" data={computed.cStatus} options={FLEET_STATUS_OPTIONS} />
         </div>
         <div className="card">
           <h3>Vehicles by division (by status)</h3>
-          <ChartCanvas type="bar" data={computed.cDiv} options={{ indexAxis: "y", scales: { x: { stacked: true }, y: { stacked: true, grid: { display: false } } } }} />
+          <ChartCanvas type="bar" data={computed.cDiv} options={FLEET_DIV_OPTIONS} />
         </div>
       </div>
 
       <div className="grid">
         <div className="card">
           <h3>Vehicles by type</h3>
-          <ChartCanvas type="bar" data={computed.cType} options={{ plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }} />
+          <ChartCanvas type="bar" data={computed.cType} options={FLEET_NO_LEGEND_NO_X_GRID} />
         </div>
         <div className="card">
           <h3>Vehicles by model year (age profile)</h3>
-          <ChartCanvas type="bar" data={computed.cYear} options={{ plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }} />
+          <ChartCanvas type="bar" data={computed.cYear} options={FLEET_NO_LEGEND_NO_X_GRID} />
         </div>
       </div>
 
       <div className="grid">
         <div className="card">
           <h3>Document expiry — days from {formatDmy(other.fleetDate)}</h3>
-          <ChartCanvas type="bar" data={computed.cDocs} options={{ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } } }} />
+          <ChartCanvas type="bar" data={computed.cDocs} options={FLEET_DOCS_OPTIONS} />
         </div>
         <div className="card">
           <h3>Make / category (top 12)</h3>
-          <ChartCanvas type="bar" data={computed.cMake} options={{ indexAxis: "y", plugins: { legend: { display: false } }, scales: { y: { grid: { display: false } } } }} />
+          <ChartCanvas type="bar" data={computed.cMake} options={FLEET_MAKE_OPTIONS} />
         </div>
       </div>
 

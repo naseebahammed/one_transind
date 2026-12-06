@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { formatNumber } from "../_lib/format";
+
+const COLLATOR = new Intl.Collator();
 
 export interface TableColumn<T> {
   header: string;
@@ -53,22 +55,37 @@ export function DataTable<T>({
   const [sortDir, setSortDir] = useState<1 | -1>(defaultSortDir);
   const [query, setQuery] = useState("");
 
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  const searchTextRef = useRef(searchText);
+  searchTextRef.current = searchText;
+
+  const trimmedQuery = query.trim().toLowerCase();
+  const activeCol = columns[sortCol] ?? columns[0];
+  const activeColHeader = activeCol?.header ?? "";
+  const columnCount = columns.length;
+
   const filteredAndSorted = useMemo(() => {
-    const col = columns[sortCol] ?? columns[0];
-    const q = query.trim().toLowerCase();
-    const base = q && searchText ? rows.filter((r) => searchText(r).toLowerCase().includes(q)) : rows.slice();
-    if (!col) return base;
-    base.sort((a, b) => {
-      const x = col.value(a);
-      const y = col.value(b);
+    const col = columnsRef.current[sortCol] ?? columnsRef.current[0];
+    const searchFn = searchTextRef.current;
+    const base =
+      trimmedQuery && searchFn
+        ? rows.filter((r) => searchFn(r).toLowerCase().includes(trimmedQuery))
+        : rows;
+    if (!col) return base === rows ? rows.slice() : base;
+
+    const keyed = base.map((row) => ({ row, val: col.value(row) }));
+    keyed.sort((a, b) => {
+      const x = a.val;
+      const y = b.val;
       const cmp =
         typeof x === "string" || typeof y === "string"
-          ? String(x).localeCompare(String(y))
+          ? COLLATOR.compare(String(x), String(y))
           : (Number.isFinite(x) ? Number(x) : -1e18) - (Number.isFinite(y) ? Number(y) : -1e18);
       return cmp * sortDir;
     });
-    return base;
-  }, [columns, rows, sortCol, sortDir, query, searchText]);
+    return keyed.map((entry) => entry.row);
+  }, [rows, sortCol, sortDir, trimmedQuery, activeColHeader, columnCount]);
 
   const visible = filteredAndSorted.slice(0, limit);
 

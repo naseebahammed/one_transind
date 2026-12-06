@@ -21,6 +21,63 @@ function VarianceCell({ value }: { value: number }) {
   return <span className={value < 0 ? "neg" : "pos"}>{formatNumber(value)}</span>;
 }
 
+const BUDGET_SALES_OPTIONS: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => formatCompact(v) } },
+    y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
+    x: { grid: { display: false } },
+  },
+};
+
+const BUDGET_OI_OPTIONS: Record<string, unknown> = {
+  scales: { y: { ticks: { callback: (v: number) => formatCompact(v) } }, x: { stacked: true, grid: { display: false } } },
+};
+
+const BUDGET_ACH_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  plugins: {
+    legend: { display: false },
+    tooltip: { callbacks: { label: (c: { raw: number }) => ` ${Number(c.raw).toFixed(0)}% of budget` } },
+  },
+  scales: { x: { ticks: { callback: (v: number) => `${v}%` } }, y: { grid: { display: false } } },
+};
+
+const BUDGET_GP_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } }, y: { stacked: true, grid: { display: false } } },
+};
+
+const OI_MONTHLY_OPTIONS: Record<string, unknown> = {
+  scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } } },
+};
+
+const OI_TOP_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } }, y: { stacked: true, grid: { display: false } } },
+};
+
+const REBATES_YEAR_OPTIONS: Record<string, unknown> = {
+  scales: {
+    x: { stacked: true, grid: { display: false } },
+    y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } },
+    y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
+  },
+};
+
+const REBATES_TOP_OPTIONS: Record<string, unknown> = {
+  scales: { y: { ticks: { callback: (v: number) => formatCompact(v) } }, x: { ticks: { maxRotation: 55, font: { size: 10 } } } },
+};
+
+const PAYABLES_BUCKET_OPTIONS: Record<string, unknown> = {
+  plugins: { legend: { display: false } },
+};
+
+const PAYABLES_TOP_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  plugins: { legend: { display: false } },
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
+};
+
 // ---------- 9. BUDGET VS ACTUAL ----------
 export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
   const oiLastM = Number(fin.oiLast.slice(5, 7)) || 10;
@@ -319,56 +376,22 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
       <div className="grid">
         <div className="card">
           <h3>Monthly sales — budget vs actual</h3>
-          <ChartCanvas
-            type="bar"
-            data={monthlyCharts.sales}
-            options={{
-              scales: {
-                y: { ticks: { callback: (v: number) => formatCompact(v) } },
-                y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
-                x: { grid: { display: false } },
-              },
-            }}
-          />
+          <ChartCanvas type="bar" data={monthlyCharts.sales} options={BUDGET_SALES_OPTIONS} />
         </div>
         <div className="card">
           <h3>Monthly other income — budget vs received (6105 / 6108)</h3>
-          <ChartCanvas
-            type="bar"
-            data={monthlyCharts.oi}
-            options={{ scales: { y: { ticks: { callback: (v: number) => formatCompact(v) } }, x: { stacked: true, grid: { display: false } } } }}
-          />
+          <ChartCanvas type="bar" data={monthlyCharts.oi} options={BUDGET_OI_OPTIONS} />
         </div>
       </div>
 
       <div className="grid">
         <div className="card">
           <h3>Sales achievement by brand (top 15 by budget)</h3>
-          <ChartCanvas
-            type="bar"
-            data={monthlyCharts.ach}
-            tall
-            options={{
-              indexAxis: "y",
-              plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: { label: (c: { raw: number }) => ` ${Number(c.raw).toFixed(0)}% of budget` } },
-              },
-              scales: { x: { ticks: { callback: (v: number) => `${v}%` } }, y: { grid: { display: false } } },
-            }}
-          />
+          <ChartCanvas type="bar" data={monthlyCharts.ach} tall options={BUDGET_ACH_OPTIONS} />
         </div>
         <div className="card">
           <h3>Gross profit &amp; other income by brand — actual (top 15)</h3>
-          <ChartCanvas
-            type="bar"
-            data={monthlyCharts.gp}
-            tall
-            options={{
-              indexAxis: "y",
-              scales: { x: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } }, y: { stacked: true, grid: { display: false } } },
-            }}
-          />
+          <ChartCanvas type="bar" data={monthlyCharts.gp} tall options={BUDGET_GP_OPTIONS} />
         </div>
       </div>
 
@@ -430,60 +453,94 @@ export function OtherIncomeTab({ fin }: { fin: FinData }) {
   const [brand, setBrand] = useState("");
 
   const computed = useMemo(() => {
-    const f = fin.oi.filter((r) => r[0] === year && (!acct || r[3] === acct) && (!brand || r[2] === brand));
-    const months = [...new Set(fin.oi.filter((r) => r[0] === year).map((r) => r[1]))];
-    const maxM = months.length ? Math.max(...months) : 1;
-    const tot = f.reduce((s, r) => s + r[4], 0);
-    const cn = f.filter((r) => r[3] === "6105").reduce((s, r) => s + r[4], 0);
-    const foc = f.filter((r) => r[3] === "6108").reduce((s, r) => s + r[4], 0);
+    const yearMonthSet = new Set<number>();
+    let maxM = 0;
+    let tot = 0;
+    let cn = 0;
+    let foc = 0;
+    const acctMonthly = new Map<string, Float64Array>();
+    const bm = new Map<string, { b: string; cn: number; foc: number; oth: number; sales: number; gp: number; bud: number }>();
+
+    for (const r of fin.oi) {
+      if (r[0] !== year) continue;
+      yearMonthSet.add(r[1]);
+      if (r[1] > maxM) maxM = r[1];
+      if ((acct && r[3] !== acct) || (brand && r[2] !== brand)) continue;
+
+      const amt = r[4];
+      tot += amt;
+      if (r[3] === "6105") cn += amt;
+      else if (r[3] === "6108") foc += amt;
+
+      let mArr = acctMonthly.get(r[3]);
+      if (!mArr) {
+        mArr = new Float64Array(12);
+        acctMonthly.set(r[3], mArr);
+      }
+      if (r[1] >= 1 && r[1] <= 12) mArr[r[1] - 1] += amt;
+
+      const a = bm.get(r[2]) ?? { b: r[2], cn: 0, foc: 0, oth: 0, sales: 0, gp: 0, bud: 0 };
+      if (r[3] === "6105") a.cn += amt;
+      else if (r[3] === "6108") a.foc += amt;
+      else a.oth += amt;
+      bm.set(r[2], a);
+    }
+    if (maxM === 0) maxM = 1;
     const oth = tot - cn - foc;
-    const salesSum = fin.act.filter((r) => r[0] === year && r[1] <= maxM && (!brand || r[2] === brand)).reduce((s, r) => s + r[3], 0);
-    const gpSum = fin.act.filter((r) => r[0] === year && r[1] <= maxM && (!brand || r[2] === brand)).reduce((s, r) => s + r[3] - r[4], 0);
+
+    let salesSum = 0;
+    let gpSum = 0;
+    for (const r of fin.act) {
+      if (r[0] !== year || r[1] > maxM) continue;
+      if (!brand || r[2] === brand) {
+        salesSum += r[3];
+        gpSum += r[3] - r[4];
+      }
+      const a = bm.get(r[2]);
+      if (a) {
+        a.sales += r[3];
+        a.gp += r[3] - r[4];
+      }
+    }
 
     const vch = fin.oiRows
       .filter((r) => Number(r[0].slice(0, 4)) === year && (!acct || r[6] === acct) && (!brand || r[5] === brand))
       .map((r, idx) => ({ idx, d: r[0], no: r[1], nar: r[2], sup: r[3], br: r[4], bb: r[5], ac: r[6], amt: r[7] }));
 
-    const acList = [...new Set(f.map((r) => r[3]))].sort();
+    const acList = [...acctMonthly.keys()].sort();
     const acctColors: Record<string, string> = { "6105": "#12a594", "6108": "#e19a1a" };
+    let budgetMonthly: number[] | null = null;
+    if (year === 2026) {
+      if (!brand && !acct) budgetMonthly = new Array<number>(12).fill(0);
+      for (const x of fin.oib) {
+        if (budgetMonthly) {
+          for (let k = 0; k < 12; k++) budgetMonthly[k] += x.m[k] ?? 0;
+        }
+        const a = bm.get(x.b);
+        if (a) {
+          for (let i = 0; i < maxM; i++) a.bud += x.m[i] ?? 0;
+        }
+      }
+    }
+
     const monthlyChart = {
       labels: [...MONTH_NAMES],
       datasets: [
-        ...acList.map((a, i) => ({
-          label: accountLabel(a),
-          backgroundColor: acctColors[a] ?? PALETTE[(i + 3) % PALETTE.length],
-          stack: "a",
-          data: MONTH_NAMES.map((_, k) => (months.includes(k + 1) ? f.filter((r) => r[1] === k + 1 && r[3] === a).reduce((s, r) => s + r[4], 0) : null)),
-        })),
-        ...(year === 2026 && !brand && !acct
-          ? [{ type: "line", label: "Budget", borderColor: "#14213d", backgroundColor: "#14213d", data: MONTH_NAMES.map((_, k) => fin.oib.reduce((s, x) => s + (x.m[k] ?? 0), 0)) }]
+        ...acList.map((a, i) => {
+          const arr = acctMonthly.get(a)!;
+          return {
+            label: accountLabel(a),
+            backgroundColor: acctColors[a] ?? PALETTE[(i + 3) % PALETTE.length],
+            stack: "a",
+            data: MONTH_NAMES.map((_, k) => (yearMonthSet.has(k + 1) ? arr[k] : null)),
+          };
+        }),
+        ...(budgetMonthly
+          ? [{ type: "line", label: "Budget", borderColor: "#14213d", backgroundColor: "#14213d", data: budgetMonthly }]
           : []),
       ],
     };
 
-    const bm = new Map<string, { b: string; cn: number; foc: number; oth: number; sales: number; gp: number; bud: number }>();
-    for (const r of f) {
-      const a = bm.get(r[2]) ?? { b: r[2], cn: 0, foc: 0, oth: 0, sales: 0, gp: 0, bud: 0 };
-      if (r[3] === "6105") a.cn += r[4];
-      else if (r[3] === "6108") a.foc += r[4];
-      else a.oth += r[4];
-      bm.set(r[2], a);
-    }
-    for (const r of fin.act) {
-      if (r[0] === year && r[1] <= maxM) {
-        const a = bm.get(r[2]);
-        if (a) {
-          a.sales += r[3];
-          a.gp += r[3] - r[4];
-        }
-      }
-    }
-    if (year === 2026) {
-      for (const x of fin.oib) {
-        const a = bm.get(x.b);
-        if (a) for (let i = 0; i < maxM; i++) a.bud += x.m[i] ?? 0;
-      }
-    }
     const brandList = [...bm.values()].map((a) => ({ ...a, tot: a.cn + a.foc + a.oth }));
     const top15 = brandList.slice().sort((a, b) => b.tot - a.tot).slice(0, 15);
     const topChart = {
@@ -554,19 +611,11 @@ export function OtherIncomeTab({ fin }: { fin: FinData }) {
       <div className="grid">
         <div className="card">
           <h3>Monthly other income {year} by account</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.monthlyChart}
-            options={{ scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.monthlyChart} options={OI_MONTHLY_OPTIONS} />
         </div>
         <div className="card">
           <h3>Top 15 brands — other income</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.topChart}
-            options={{ indexAxis: "y", scales: { x: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } }, y: { stacked: true, grid: { display: false } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.topChart} options={OI_TOP_OPTIONS} />
         </div>
       </div>
 
@@ -637,48 +686,54 @@ export function RebatesTab({ fin }: { fin: FinData }) {
   const [pick, setPick] = useState<string | null>(null);
   const prevYear = year - 1;
 
-  const computed = useMemo(() => {
-    const per = (y2: number) => {
-      const m = new Map<string, { g: string; base: number; reb: number; prog: number; n: number; c: number }>();
-      for (const r of fin.rebate) {
-        if (r[0] !== y2) continue;
-        const a = m.get(r[1]) ?? { g: r[1], base: 0, reb: 0, prog: 0, n: 0, c: 0 };
-        a.base += r[4];
-        a.reb += r[5];
-        a.prog += r[6];
-        m.set(r[1], a);
+  // Single pass over fin.rebate (11k+ rows) & fin.grpSales builds all per-year maps and multi-year charts once.
+  const indexed = useMemo(() => {
+    type GrpAgg = { g: string; base: number; reb: number; prog: number; n: number; c: number };
+    const byYear = new Map<number, Map<string, GrpAgg>>();
+    const allG = new Map<string, number>();
+
+    for (const r of fin.rebate) {
+      let ym = byYear.get(r[0]);
+      if (!ym) {
+        ym = new Map<string, GrpAgg>();
+        byYear.set(r[0], ym);
       }
-      for (const r of fin.grpSales) {
-        if (r[0] !== y2) continue;
-        const a = m.get(r[1]);
-        if (a) {
-          a.n += r[2];
-          a.c += r[3];
+      let a = ym.get(r[1]);
+      if (!a) {
+        a = { g: r[1], base: 0, reb: 0, prog: 0, n: 0, c: 0 };
+        ym.set(r[1], a);
+      }
+      a.base += r[4];
+      a.reb += r[5];
+      a.prog += r[6];
+      allG.set(r[1], (allG.get(r[1]) ?? 0) + r[5] + r[6]);
+    }
+
+    for (const r of fin.grpSales) {
+      const a = byYear.get(r[0])?.get(r[1]);
+      if (a) {
+        a.n += r[2];
+        a.c += r[3];
+      }
+    }
+
+    const totalsByYear = new Map<number, { base: number; reb: number; prog: number; n: number; c: number }>();
+    for (const y of years) {
+      const t = { base: 0, reb: 0, prog: 0, n: 0, c: 0 };
+      const ym = byYear.get(y);
+      if (ym) {
+        for (const a of ym.values()) {
+          t.base += a.base;
+          t.reb += a.reb;
+          t.prog += a.prog;
+          t.n += a.n;
+          t.c += a.c;
         }
       }
-      return m;
-    };
-    const sumT = (m: ReturnType<typeof per>) => {
-      const t = { base: 0, reb: 0, prog: 0, n: 0, c: 0 };
-      for (const a of m.values()) {
-        t.base += a.base;
-        t.reb += a.reb;
-        t.prog += a.prog;
-        t.n += a.n;
-        t.c += a.c;
-      }
-      return t;
-    };
-    const cur = per(year);
-    const prv = per(prevYear);
-    const T = sumT(cur);
-    const P = sumT(prv);
-    const rows = [...cur.values()].map((a) => {
-      const p = prv.get(a.g);
-      return { ...a, tot: a.reb + a.prog, ptot: p ? p.reb + p.prog : Number.NaN };
-    });
+      totalsByYear.set(y, t);
+    }
 
-    const ys = years.map((x) => ({ x, t: sumT(per(x)) }));
+    const ys = years.map((x) => ({ x, t: totalsByYear.get(x)! }));
     const yearChart = {
       labels: ys.map((o) => o.x + (o.x === 2026 ? " (Jan–Oct)" : "")),
       datasets: [
@@ -695,25 +750,44 @@ export function RebatesTab({ fin }: { fin: FinData }) {
       ],
     };
 
-    const allG = new Map<string, number>();
-    for (const r of fin.rebate) allG.set(r[1], (allG.get(r[1]) ?? 0) + r[5] + r[6]);
     const top12 = [...allG.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map((x) => x[0]);
     const topChart = {
       labels: top12,
-      datasets: years.map((yy) => ({
-        label: yy + (yy === 2026 ? " (Jan–Oct)" : ""),
-        backgroundColor: yearColor(yy),
-        data: top12.map((g) => fin.rebate.filter((r) => r[0] === yy && r[1] === g).reduce((s, r) => s + r[5] + r[6], 0)),
-      })),
+      datasets: years.map((yy) => {
+        const ym = byYear.get(yy);
+        return {
+          label: yy + (yy === 2026 ? " (Jan–Oct)" : ""),
+          backgroundColor: yearColor(yy),
+          data: top12.map((g) => {
+            const a = ym?.get(g);
+            return a ? a.reb + a.prog : 0;
+          }),
+        };
+      }),
     };
 
-    return { per, T, P, rows, yearChart, topChart };
-  }, [fin, years, year, prevYear]);
+    return { byYear, totalsByYear, yearChart, topChart };
+  }, [fin.rebate, fin.grpSales, years]);
+
+  const computed = useMemo(() => {
+    const emptyTotal = { base: 0, reb: 0, prog: 0, n: 0, c: 0 };
+    const cur = indexed.byYear.get(year);
+    const prv = indexed.byYear.get(prevYear);
+    const T = indexed.totalsByYear.get(year) ?? emptyTotal;
+    const P = indexed.totalsByYear.get(prevYear) ?? emptyTotal;
+    const rows = cur
+      ? [...cur.values()].map((a) => {
+          const p = prv?.get(a.g);
+          return { ...a, tot: a.reb + a.prog, ptot: p ? p.reb + p.prog : Number.NaN };
+        })
+      : [];
+    return { T, P, rows, yearChart: indexed.yearChart, topChart: indexed.topChart };
+  }, [indexed, year, prevYear]);
 
   const drill = useMemo(() => {
     if (!pick) return null;
     const byYear = years.map((x) => {
-      const a = computed.per(x).get(pick) ?? { g: pick, base: 0, reb: 0, prog: 0, n: 0, c: 0 };
+      const a = indexed.byYear.get(x)?.get(pick) ?? { g: pick, base: 0, reb: 0, prog: 0, n: 0, c: 0 };
       return { x, ...a, tot: a.reb + a.prog };
     });
     const dm = new Map<string, { k: string; base: number; reb: number; prog: number }>();
@@ -728,7 +802,7 @@ export function RebatesTab({ fin }: { fin: FinData }) {
       }
     }
     return { byYear, details: [...dm.values()] };
-  }, [pick, years, year, computed, fin.rebate]);
+  }, [pick, years, year, indexed.byYear, fin.rebate]);
 
   const T = computed.T;
   const P = computed.P;
@@ -773,25 +847,11 @@ export function RebatesTab({ fin }: { fin: FinData }) {
       <div className="grid">
         <div className="card">
           <h3>Rebate by year (rebate + progressive)</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.yearChart}
-            options={{
-              scales: {
-                x: { stacked: true, grid: { display: false } },
-                y: { stacked: true, ticks: { callback: (v: number) => formatCompact(v) } },
-                y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
-              },
-            }}
-          />
+          <ChartCanvas type="bar" data={computed.yearChart} options={REBATES_YEAR_OPTIONS} />
         </div>
         <div className="card">
           <h3>Top 12 customer groups — total rebate by year</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.topChart}
-            options={{ scales: { y: { ticks: { callback: (v: number) => formatCompact(v) } }, x: { ticks: { maxRotation: 55, font: { size: 10 } } } } }}
-          />
+          <ChartCanvas type="bar" data={computed.topChart} options={REBATES_TOP_OPTIONS} />
         </div>
       </div>
 
@@ -879,11 +939,30 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
   );
 
   // In ERP supplier ageing, owed to suppliers is stored as negative numbers. Flip sign so positive = owed to supplier.
-  const computed = useMemo(() => {
+  const snapBase = useMemo(() => {
     const rawRows = activeSnap?.rows ?? [];
-    const normalized = rawRows
-      .filter((r) => r.total !== 0)
-      .map((r) => ({
+    const normalized: {
+      accountNo: string;
+      name: string;
+      b1: number;
+      b2: number;
+      b3: number;
+      b4: number;
+      b5: number;
+      b6: number;
+      b7: number;
+      owed: number;
+    }[] = [];
+    const owedRows: typeof normalized = [];
+    const advRows: typeof normalized = [];
+    let totalOwed = 0;
+    let totalAdvances = 0;
+    let over90 = 0;
+    let over1Yr = 0;
+
+    for (const r of rawRows) {
+      if (r.total === 0) continue;
+      const row = {
         accountNo: r.accountNo,
         name: r.name,
         b1: -r.days1To30,
@@ -894,42 +973,63 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
         b6: -r.days181To360,
         b7: -r.overOneYear,
         owed: -r.total,
-      }));
-
-    const owedRows = normalized.filter((r) => r.owed > 0);
-    const advRows = normalized.filter((r) => r.owed < 0);
-    const visible = filterMode === "owed" ? owedRows : filterMode === "advances" ? advRows : normalized;
-
-    const totalOwed = owedRows.reduce((s, r) => s + r.owed, 0);
-    const totalAdvances = advRows.reduce((s, r) => s - r.owed, 0);
-    const netPayable = totalOwed - totalAdvances;
-    const over90 = owedRows.reduce((s, r) => s + Math.max(0, r.b4) + Math.max(0, r.b5) + Math.max(0, r.b6) + Math.max(0, r.b7), 0);
-    const over1Yr = owedRows.reduce((s, r) => s + Math.max(0, r.b7), 0);
-
-    const bucketLabels = ["1-30 d", "31-60 d", "61-90 d", "91-120 d", "121-180 d", "181-360 d", ">1 year"];
-    const bucketValues = [
-      visible.reduce((s, r) => s + r.b1, 0),
-      visible.reduce((s, r) => s + r.b2, 0),
-      visible.reduce((s, r) => s + r.b3, 0),
-      visible.reduce((s, r) => s + r.b4, 0),
-      visible.reduce((s, r) => s + r.b5, 0),
-      visible.reduce((s, r) => s + r.b6, 0),
-      visible.reduce((s, r) => s + r.b7, 0),
-    ];
+      };
+      normalized.push(row);
+      if (row.owed > 0) {
+        owedRows.push(row);
+        totalOwed += row.owed;
+        over90 += Math.max(0, row.b4) + Math.max(0, row.b5) + Math.max(0, row.b6) + Math.max(0, row.b7);
+        over1Yr += Math.max(0, row.b7);
+      } else if (row.owed < 0) {
+        advRows.push(row);
+        totalAdvances += -row.owed;
+      }
+    }
 
     const top15 = owedRows.slice().sort((a, b) => b.owed - a.owed).slice(0, 15);
+    const topChart = {
+      labels: top15.map((r) => r.name.split(" ").slice(0, 3).join(" ")),
+      datasets: [{ label: "Owed (QAR)", data: top15.map((r) => r.owed), backgroundColor: "#2f5fd0" }],
+    };
+
+    return {
+      normalized,
+      owedRows,
+      advRows,
+      totalOwed,
+      totalAdvances,
+      netPayable: totalOwed - totalAdvances,
+      over90,
+      over1Yr,
+      topChart,
+    };
+  }, [activeSnap]);
+
+  const computed = useMemo(() => {
+    const visible =
+      filterMode === "owed" ? snapBase.owedRows : filterMode === "advances" ? snapBase.advRows : snapBase.normalized;
+    const bucketValues = [0, 0, 0, 0, 0, 0, 0];
+    for (const r of visible) {
+      bucketValues[0] += r.b1;
+      bucketValues[1] += r.b2;
+      bucketValues[2] += r.b3;
+      bucketValues[3] += r.b4;
+      bucketValues[4] += r.b5;
+      bucketValues[5] += r.b6;
+      bucketValues[6] += r.b7;
+    }
 
     return {
       visible,
-      owedCount: owedRows.length,
-      advCount: advRows.length,
-      totalOwed,
-      totalAdvances,
-      netPayable,
-      over90,
-      over1Yr,
+      owedCount: snapBase.owedRows.length,
+      advCount: snapBase.advRows.length,
+      totalOwed: snapBase.totalOwed,
+      totalAdvances: snapBase.totalAdvances,
+      netPayable: snapBase.netPayable,
+      over90: snapBase.over90,
+      over1Yr: snapBase.over1Yr,
       bucketChart: {
-        labels: bucketLabels,
+        labels: ["1-30 d", "31-60 d", "61-90 d", "91-120 d", "121-180 d", "181-360 d", ">1 year"],
         datasets: [
           {
             label: "Payable (QAR)",
@@ -938,12 +1038,9 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
           },
         ],
       },
-      topChart: {
-        labels: top15.map((r) => r.name.split(" ").slice(0, 3).join(" ")),
-        datasets: [{ label: "Owed (QAR)", data: top15.map((r) => r.owed), backgroundColor: "#2f5fd0" }],
-      },
+      topChart: snapBase.topChart,
     };
-  }, [activeSnap, filterMode]);
+  }, [snapBase, filterMode]);
 
   if (!activeSnap) {
     return <div className="note">No supplier payables snapshot available yet.</div>;
@@ -990,19 +1087,11 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
       <div className="grid">
         <div className="card">
           <h3>Payables by ageing bucket (QAR)</h3>
-          <ChartCanvas type="bar" data={computed.bucketChart} options={{ plugins: { legend: { display: false } } }} />
+          <ChartCanvas type="bar" data={computed.bucketChart} options={PAYABLES_BUCKET_OPTIONS} />
         </div>
         <div className="card">
           <h3>Top 15 suppliers by balance owed</h3>
-          <ChartCanvas
-            type="bar"
-            data={computed.topChart}
-            options={{
-              indexAxis: "y",
-              plugins: { legend: { display: false } },
-              scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
-            }}
-          />
+          <ChartCanvas type="bar" data={computed.topChart} options={PAYABLES_TOP_OPTIONS} />
         </div>
       </div>
 

@@ -27,6 +27,74 @@ import { DataTable, numCol, type TableColumn } from "../DataTable";
 import { HeatmapTable } from "../HeatmapTable";
 import { KpiGrid, SignedPercent } from "../KpiGrid";
 
+const OVERVIEW_YOY_OPTIONS: Record<string, unknown> = {
+  plugins: {
+    legend: { display: true, position: "top", labels: { boxWidth: 12, font: { size: 12 } } },
+    tooltip: {
+      callbacks: {
+        label: (c: { dataset: { label?: string }; raw: unknown }) =>
+          ` ${c.dataset.label ?? ""}: ${formatNumber(Number(c.raw))} QAR`,
+      },
+    },
+  },
+};
+
+const OVERVIEW_TIMELINE_OPTIONS: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => formatCompact(v) }, grid: { color: "#eef1f6" } },
+    y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
+    x: { grid: { display: false } },
+  },
+};
+
+const OVERVIEW_CHANNEL_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
+};
+
+const BRAND_CHART_OPTIONS: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => formatCompact(v) } },
+    y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
+    x: { ticks: { maxRotation: 60, font: { size: 10 } } },
+  },
+};
+
+const SALESMAN_TOP_OPTIONS: Record<string, unknown> = {
+  indexAxis: "y",
+  scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
+};
+
+const SALESMAN_SCATTER_OPTIONS: Record<string, unknown> = {
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      callbacks: {
+        label: (c: { raw: { n: string; x: number; y: number } }) =>
+          `${c.raw.n} — net ${formatNumber(c.raw.x)}, return ${c.raw.y.toFixed(1)}%`,
+      },
+    },
+  },
+  scales: {
+    x: { ticks: { callback: (v: number) => formatCompact(v) }, title: { display: true, text: "Net sales" } },
+    y: { ticks: { callback: (v: number) => `${v}%` }, title: { display: true, text: "Return %" } },
+  },
+};
+
+const RETURNS_Y_OPT_VALUE: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => formatCompact(v) }, grid: { color: "#eef1f6" } },
+    x: { grid: { display: false } },
+  },
+};
+
+const RETURNS_Y_OPT_PCT: Record<string, unknown> = {
+  scales: {
+    y: { ticks: { callback: (v: number) => `${v}%` }, grid: { color: "#eef1f6" } },
+    x: { grid: { display: false } },
+  },
+};
+
 function useSalesHelpers(sales: SalesData, filters: GlobalFilters) {
   return useMemo(() => {
     const months = sales.months;
@@ -35,7 +103,23 @@ function useSalesHelpers(sales: SalesData, filters: GlobalFilters) {
     const partialSet = new Set(sales.partial ?? []);
     const qtyMonths = new Set(sales.qtyMonths);
     const retMonths = new Set(sales.retMonths);
-    const prevIdx = months.map((m) => months.indexOf(`${Number(m.slice(0, 4)) - 1}${m.slice(4)}`));
+    const retMask = new Uint8Array(nM);
+    for (const m of sales.retMonths) {
+      if (m >= 0 && m < nM) retMask[m] = 1;
+    }
+
+    const monthYear = new Int16Array(nM);
+    const monthOfYear = new Uint8Array(nM);
+    const ymKeyToIdx = new Map<number, number>();
+    for (let i = 0; i < nM; i++) {
+      const y = yearOfMonth(months, i);
+      const mo = monthIndexOfMonth(months, i);
+      monthYear[i] = y;
+      monthOfYear[i] = mo;
+      ymKeyToIdx.set(y * 12 + mo, i);
+    }
+    const indexForYm = (y: number, mo: number) => ymKeyToIdx.get(y * 12 + mo) ?? -1;
+    const prevIdx = Array.from({ length: nM }, (_, i) => indexForYm(monthYear[i] - 1, monthOfYear[i]));
 
     const inRange = (m: number) => m >= filters.from && m <= filters.to;
     const rangeMonths: number[] = [];
@@ -50,16 +134,18 @@ function useSalesHelpers(sales: SalesData, filters: GlobalFilters) {
     }
 
     let maxYear = -1;
-    for (let m = filters.from; m <= filters.to; m++) maxYear = Math.max(maxYear, yearOfMonth(months, m));
-    const yoyCur = new Set<number>();
-    const yoyPy = new Set<number>();
+    for (let m = filters.from; m <= filters.to; m++) maxYear = Math.max(maxYear, monthYear[m]);
+    const yoyCurMask = new Uint8Array(nM);
+    const yoyPyMask = new Uint8Array(nM);
+    let yoyCount = 0;
     for (let m = filters.from; m <= filters.to; m++) {
-      if (yearOfMonth(months, m) === maxYear && prevIdx[m] >= 0 && !partialSet.has(m)) {
-        yoyCur.add(m);
-        yoyPy.add(prevIdx[m]);
+      if (monthYear[m] === maxYear && prevIdx[m] >= 0 && !partialSet.has(m)) {
+        yoyCurMask[m] = 1;
+        yoyPyMask[prevIdx[m]] = 1;
+        yoyCount++;
       }
     }
-    const yoyOk = yoyCur.size > 0;
+    const yoyOk = yoyCount > 0;
 
     const opLabel = (i: number) => OP_LABELS[sales.dims.op[i]] ?? sales.dims.op[i] ?? "";
     const chLabel = (i: number) => CHANNEL_LABELS[sales.dims.ch[i]] ?? sales.dims.ch[i] ?? "";
@@ -98,22 +184,25 @@ function useSalesHelpers(sales: SalesData, filters: GlobalFilters) {
       const map = new Map<number, SalesAgg>();
       for (const r of rows) {
         if (!pred(r)) continue;
+        const m = monthCol === null ? -1 : r[monthCol];
+        const inR = monthCol === null || (m >= filters.from && m <= filters.to);
+        const isCy = withYoy && monthCol !== null && yoyCurMask[m] === 1;
+        const isPy = withYoy && monthCol !== null && yoyPyMask[m] === 1;
+        if (!inR && !isCy && !isPy) continue;
+
         const k = keyFn(r);
         let a = map.get(k);
         if (!a) {
           a = zeroAgg();
           map.set(k, a);
         }
-        const m = monthCol === null ? -1 : r[monthCol];
-        if (monthCol === null || inRange(m)) {
+        if (inR) {
           addAgg(a, r, offset);
           a.mths++;
-          if (monthCol === null || retMonths.has(m)) a.nr += r[offset];
+          if (monthCol === null || retMask[m] === 1) a.nr += r[offset];
         }
-        if (withYoy && monthCol !== null) {
-          if (yoyCur.has(m)) a.cy += r[offset];
-          if (yoyPy.has(m)) a.py += r[offset];
-        }
+        if (isCy) a.cy += r[offset];
+        if (isPy) a.py += r[offset];
       }
       return map;
     }
@@ -152,7 +241,13 @@ function useSalesHelpers(sales: SalesData, filters: GlobalFilters) {
       years,
       partialSet,
       retMonths,
+      retMask,
+      monthYear,
+      monthOfYear,
+      indexForYm,
       prevIdx,
+      yoyCurMask,
+      yoyPyMask,
       inRange,
       rangeMonths,
       qtyOk,
@@ -205,20 +300,76 @@ export function OverviewTab({
     setSelectedYears(yrsInRange.length ? yrsInRange : [...h.years]);
   }, [filters.from, filters.to, h.rangeMonths, h.months, h.years]);
 
-  const monthMap = useMemo(() => {
+  // Single pass over sales.k1 builds both the monthly series and all 4 dimension breakdowns.
+  const { monthMap, breakdowns } = useMemo(() => {
     const mm = new Map<number, SalesAgg>();
-    for (const r of sales.k1) {
-      if (!h.p1(r)) continue;
-      let a = mm.get(r[0]);
+    const chMap = new Map<number, SalesAgg>();
+    const opMap = new Map<number, SalesAgg>();
+    const stMap = new Map<number, SalesAgg>();
+    const itMap = new Map<number, SalesAgg>();
+
+    const accDim = (
+      map: Map<number, SalesAgg>,
+      key: number,
+      r: number[],
+      m: number,
+      inR: boolean,
+      isCy: boolean,
+      isPy: boolean,
+    ) => {
+      let a = map.get(key);
       if (!a) {
         a = zeroAgg();
-        mm.set(r[0], a);
+        map.set(key, a);
       }
-      addAgg(a, r, 7);
-      if (h.retMonths.has(r[0])) a.nr += r[7];
+      if (inR) {
+        addAgg(a, r, 7);
+        a.mths++;
+        if (h.retMask[m] === 1) a.nr += r[7];
+      }
+      if (isCy) a.cy += r[7];
+      if (isPy) a.py += r[7];
+    };
+
+    for (const r of sales.k1) {
+      if (!h.p1(r)) continue;
+      const m = r[0];
+      let ma = mm.get(m);
+      if (!ma) {
+        ma = zeroAgg();
+        mm.set(m, ma);
+      }
+      addAgg(ma, r, 7);
+      if (h.retMask[m] === 1) ma.nr += r[7];
+
+      const inR = h.inRange(m);
+      const isCy = h.yoyCurMask[m] === 1;
+      const isPy = h.yoyPyMask[m] === 1;
+      if (!inR && !isCy && !isPy) continue;
+      accDim(chMap, r[2], r, m, inR, isCy, isPy);
+      accDim(opMap, r[1], r, m, inR, isCy, isPy);
+      accDim(stMap, r[3], r, m, inR, isCy, isPy);
+      accDim(itMap, r[4], r, m, inR, isCy, isPy);
     }
-    return mm;
-  }, [sales.k1, h]);
+
+    const finalize = (g: Map<number, SalesAgg>, labelFn: (k: number) => string) => {
+      const totalNet = sumAggMap(g).n;
+      const rows = [...g.entries()]
+        .map(([k, a]) => ({ ...a, k, label: labelFn(k) }))
+        .filter((a) => a.n || a.r);
+      return { rows, totalNet };
+    };
+
+    return {
+      monthMap: mm,
+      breakdowns: {
+        ch: finalize(chMap, h.chLabel),
+        op: finalize(opMap, h.opLabel),
+        st: finalize(stMap, (k) => sales.dims.st[k] ?? ""),
+        it: finalize(itMap, (k) => sales.dims.it[k] ?? ""),
+      },
+    };
+  }, [sales.k1, sales.dims, h]);
 
   const activeYears = useMemo(
     () => h.years.filter((y) => selectedYears.includes(y)),
@@ -276,8 +427,9 @@ export function OverviewTab({
 
   const yoyChartData = useMemo(() => {
     const monthIndices = isCustomPeriod
-      ? [...new Set(h.rangeMonths.map((m) => monthIndexOfMonth(h.months, m)))].sort((a, b) => a - b)
+      ? [...new Set(h.rangeMonths.map((m) => h.monthOfYear[m]))].sort((a, b) => a - b)
       : MONTH_NAMES.map((_, idx) => idx);
+    const rangeYears = isCustomPeriod ? new Set(h.rangeMonths.map((m) => h.monthYear[m])) : null;
     return {
       labels: monthIndices.map((k) => MONTH_NAMES[k]),
       datasets: activeYears.map((y) => ({
@@ -288,14 +440,9 @@ export function OverviewTab({
         tension: 0.25,
         pointRadius: 4,
         data: monthIndices.map((k) => {
-          const i = h.months.findIndex(
-            (__, ix) => yearOfMonth(h.months, ix) === y && monthIndexOfMonth(h.months, ix) === k,
-          );
+          const i = h.indexForYm(y, k);
           if (i >= 0 && monthMap.has(i)) {
-            if (isCustomPeriod && !h.inRange(i)) {
-              const rangeYears = new Set(h.rangeMonths.map((m) => yearOfMonth(h.months, m)));
-              if (rangeYears.has(y)) return null;
-            }
+            if (rangeYears && !h.inRange(i) && rangeYears.has(y)) return null;
             return monthMap.get(i)!.n;
           }
           if (liveExtraMonth && liveExtraMonth.year === y && liveExtraMonth.monthIdx === k) {
@@ -342,7 +489,7 @@ export function OverviewTab({
     return MONTH_NAMES.map((name, k) => {
       const ys: Record<number, SalesAgg & { i: number }> = {};
       for (const y of h.years) {
-        const i = h.months.findIndex((_, ix) => yearOfMonth(h.months, ix) === y && monthIndexOfMonth(h.months, ix) === k);
+        const i = h.indexForYm(y, k);
         if (i >= 0 && monthMap.has(i)) {
           ys[y] = { ...monthMap.get(i)!, i };
         } else if (liveExtraMonth && liveExtraMonth.year === y && liveExtraMonth.monthIdx === k) {
@@ -351,7 +498,7 @@ export function OverviewTab({
       }
       return { idx: k, name, ys };
     });
-  }, [h.months, h.years, monthMap, liveExtraMonth]);
+  }, [h, monthMap, liveExtraMonth]);
 
   const mwyCols = useMemo(() => {
     const cols: TableColumn<(typeof mwyRows)[number]>[] = [
@@ -389,23 +536,6 @@ export function OverviewTab({
     });
     return cols;
   }, [h.years, h.retMonths]);
-
-  const breakdowns = useMemo(() => {
-    const make = (dimCol: number, labelFn: (k: number) => string) => {
-      const g = h.groupCube(sales.k1, (r) => r[dimCol], h.p1, 7, 0, true);
-      const totalNet = sumAggMap(g).n;
-      const rows = [...g.entries()]
-        .map(([k, a]) => ({ ...a, k, label: labelFn(k) }))
-        .filter((a) => a.n || a.r);
-      return { rows, totalNet };
-    };
-    return {
-      ch: make(2, h.chLabel),
-      op: make(1, h.opLabel),
-      st: make(3, (k) => sales.dims.st[k] ?? ""),
-      it: make(4, (k) => sales.dims.it[k] ?? ""),
-    };
-  }, [sales.k1, sales.dims, h]);
 
   const breakdownCols = (totalNet: number): TableColumn<SalesAgg & { k: number; label: string }>[] => [
     { header: "", left: true, value: (a) => a.label, render: (a) => a.label },
@@ -613,38 +743,13 @@ export function OverviewTab({
             Click a legend pill to filter years.
           </span>
         </div>
-        <ChartCanvas
-          type={yMode}
-          data={yoyChartData}
-          tall
-          options={{
-            plugins: {
-              legend: { display: true, position: "top", labels: { boxWidth: 12, font: { size: 12 } } },
-              tooltip: {
-                callbacks: {
-                  label: (c: { dataset: { label?: string }; raw: unknown }) =>
-                    ` ${c.dataset.label ?? ""}: ${formatNumber(Number(c.raw))} QAR`,
-                },
-              },
-            },
-          }}
-        />
+        <ChartCanvas type={yMode} data={yoyChartData} tall options={OVERVIEW_YOY_OPTIONS} />
       </div>
 
       <div className="grid">
         <div className="card">
           <h3>Net sales, returns &amp; return % — selected months</h3>
-          <ChartCanvas
-            type="bar"
-            data={timelineData}
-            options={{
-              scales: {
-                y: { ticks: { callback: (v: number) => formatCompact(v) }, grid: { color: "#eef1f6" } },
-                y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
-                x: { grid: { display: false } },
-              },
-            }}
-          />
+          <ChartCanvas type="bar" data={timelineData} options={OVERVIEW_TIMELINE_OPTIONS} />
         </div>
         <div className="card">
           <h3>Month-wise by year</h3>
@@ -672,14 +777,7 @@ export function OverviewTab({
         </div>
         <div className="card">
           <h3>Net sales by channel</h3>
-          <ChartCanvas
-            type="bar"
-            data={channelChartData}
-            options={{
-              indexAxis: "y",
-              scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
-            }}
-          />
+          <ChartCanvas type="bar" data={channelChartData} options={OVERVIEW_CHANNEL_OPTIONS} />
         </div>
       </div>
     </div>
@@ -700,20 +798,43 @@ export function BrandTab({
   const hasDimFilter =
     filters.op >= 0 || filters.ch >= 0 || filters.st >= 0 || filters.it >= 0 || filters.brand >= 0;
 
+  // Single pass over sales.k1 builds brand aggregates and brand x month heatmap cells.
   const { rows, totalNet, top15, heatCols, heatRows } = useMemo(() => {
-    const g = h.groupCube(sales.k1, (r) => r[5], h.p1, 7, 0, true);
+    const brandCount = sales.dims.brand.length;
+    const g = new Map<number, SalesAgg>();
+    const heatMatrix = new Float64Array(brandCount * h.nM);
+
+    for (const r of sales.k1) {
+      if (!h.p1(r)) continue;
+      const m = r[0];
+      const inR = h.inRange(m);
+      const isCy = h.yoyCurMask[m] === 1;
+      const isPy = h.yoyPyMask[m] === 1;
+      if (!inR && !isCy && !isPy) continue;
+
+      const bk = r[5];
+      let a = g.get(bk);
+      if (!a) {
+        a = zeroAgg();
+        g.set(bk, a);
+      }
+      if (inR) {
+        addAgg(a, r, 7);
+        a.mths++;
+        if (h.retMask[m] === 1) a.nr += r[7];
+        if (bk >= 0 && bk < brandCount && m >= 0 && m < h.nM) {
+          heatMatrix[bk * h.nM + m] += r[7];
+        }
+      }
+      if (isCy) a.cy += r[7];
+      if (isPy) a.py += r[7];
+    }
+
     const total = sumAggMap(g).n;
     const list = [...g.entries()]
       .map(([k, a]) => ({ ...a, k, name: sales.dims.brand[k] ?? "" }))
       .filter((a) => a.n || a.r);
     const sorted = list.slice().sort((a, b) => b.n - a.n);
-
-    const mp = new Map<string, number>();
-    for (const r of sales.k1) {
-      if (!h.p1(r) || !h.inRange(r[0])) continue;
-      const key = `${r[5]}|${r[0]}`;
-      mp.set(key, (mp.get(key) ?? 0) + r[7]);
-    }
 
     const descMonths = [...h.rangeMonths].reverse();
     const includeLiveCur =
@@ -730,7 +851,7 @@ export function BrandTab({
       label: a.name,
       values: [
         ...(includeLiveCur ? [currentMonth!.byBrand![a.name.trim().toUpperCase()] ?? 0] : []),
-        ...descMonths.map((m) => mp.get(`${a.k}|${m}`) ?? 0),
+        ...descMonths.map((m) => (a.k >= 0 && a.k < brandCount && m >= 0 && m < h.nM ? heatMatrix[a.k * h.nM + m] : 0)),
       ],
     }));
 
@@ -771,18 +892,7 @@ export function BrandTab({
       <FilterNote fields="month range, OP type, channel, sale type, item type, brand" />
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Top 15 brands — net sales &amp; return %</h3>
-        <ChartCanvas
-          type="bar"
-          data={chartData}
-          tall
-          options={{
-            scales: {
-              y: { ticks: { callback: (v: number) => formatCompact(v) } },
-              y1: { position: "right", grid: { display: false }, ticks: { callback: (v: number) => `${v}%` } },
-              x: { ticks: { maxRotation: 60, font: { size: 10 } } },
-            },
-          }}
-        />
+        <ChartCanvas type="bar" data={chartData} tall options={BRAND_CHART_OPTIONS} />
       </div>
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Brand performance</h3>
@@ -815,7 +925,7 @@ export function ItemTab({ sales, filters }: { sales: SalesData; filters: GlobalF
       }))
       .filter((a) => a.n || a.r);
     return { rows: list, totalNet: total };
-  }, [sales, h]);
+  }, [sales.k2, sales.items, sales.dims.brand, sales.dims.it, h]);
 
   const cols = useMemo<TableColumn<(typeof rows)[number]>[]>(() => {
     const c = h.commonCols<(typeof rows)[number]>();
@@ -899,7 +1009,7 @@ export function CustomerTab({ sales, filters }: { sales: SalesData; filters: Glo
       }))
       .filter((a) => a.n || a.r);
     return { rows: list, totalNet: total };
-  }, [sales, h]);
+  }, [sales.k3, sales.custs, h]);
 
   const cols = useMemo<TableColumn<(typeof rows)[number]>[]>(() => {
     const c = h.commonCols<(typeof rows)[number]>();
@@ -982,26 +1092,47 @@ export function SalesmanTab({
     [fixedOp, filters.op],
   );
 
+  // Single pass over sales.k4 builds salesman totals, active stats, and monthly heatmap cells.
   const { rows, total, activeCount, avgNet, avgRet, heatRows } = useMemo(() => {
-    const g = h.groupCube(sales.k4, (r) => r[0], pred, 3, 1, true);
+    const g = new Map<number, SalesAgg>();
     const act = new Map<number, { nc: number; ns: number; n: number; op: Map<number, number> }>();
-    const monthCell = new Map<string, number>();
+    const monthCell = new Map<number, number>();
 
     for (const r of sales.k4) {
-      if (!pred(r) || !h.inRange(r[1])) continue;
-      let a = act.get(r[0]);
-      if (!a) {
-        a = { nc: 0, ns: 0, n: 0, op: new Map() };
-        act.set(r[0], a);
+      if (!pred(r)) continue;
+      const m = r[1];
+      const inR = h.inRange(m);
+      const isCy = h.yoyCurMask[m] === 1;
+      const isPy = h.yoyPyMask[m] === 1;
+      if (!inR && !isCy && !isPy) continue;
+
+      const sk = r[0];
+      let agg = g.get(sk);
+      if (!agg) {
+        agg = zeroAgg();
+        g.set(sk, agg);
       }
-      if (r[3] > 0) {
-        a.nc += r[8];
-        a.ns += r[9];
-        a.n++;
+      if (inR) {
+        addAgg(agg, r, 3);
+        agg.mths++;
+        if (h.retMask[m] === 1) agg.nr += r[3];
+
+        let a = act.get(sk);
+        if (!a) {
+          a = { nc: 0, ns: 0, n: 0, op: new Map() };
+          act.set(sk, a);
+        }
+        if (r[3] > 0) {
+          a.nc += r[8];
+          a.ns += r[9];
+          a.n++;
+        }
+        a.op.set(r[2], (a.op.get(r[2]) ?? 0) + r[3]);
+        const cellKey = sk * h.nM + m;
+        monthCell.set(cellKey, (monthCell.get(cellKey) ?? 0) + r[3]);
       }
-      a.op.set(r[2], (a.op.get(r[2]) ?? 0) + r[3]);
-      const cellKey = `${r[0]}|${r[1]}`;
-      monthCell.set(cellKey, (monthCell.get(cellKey) ?? 0) + r[3]);
+      if (isCy) agg.cy += r[3];
+      if (isPy) agg.py += r[3];
     }
 
     const list = [...g.entries()]
@@ -1041,7 +1172,7 @@ export function SalesmanTab({
     const descMonths = [...h.rangeMonths].reverse();
     const hRows = list.slice(0, 40).map((a) => ({
       label: a.name,
-      values: descMonths.map((m) => monthCell.get(`${a.k}|${m}`) ?? 0),
+      values: descMonths.map((m) => monthCell.get(a.k * h.nM + m) ?? 0),
     }));
 
     return {
@@ -1052,7 +1183,7 @@ export function SalesmanTab({
       avgRet: returnPct(T),
       heatRows: hRows,
     };
-  }, [sales, h, pred]);
+  }, [sales.k4, sales.smen, h, pred]);
 
   const cols = useMemo<TableColumn<(typeof rows)[number]>[]>(
     () => [
@@ -1193,38 +1324,11 @@ export function SalesmanTab({
       <div className="grid">
         <div className="card">
           <h3>Top 15 salesmen — net sales</h3>
-          <ChartCanvas
-            type="bar"
-            data={topChartData}
-            tall
-            options={{
-              indexAxis: "y",
-              scales: { x: { ticks: { callback: (v: number) => formatCompact(v) } }, y: { grid: { display: false } } },
-            }}
-          />
+          <ChartCanvas type="bar" data={topChartData} tall options={SALESMAN_TOP_OPTIONS} />
         </div>
         <div className="card">
           <h3>Net sales vs return % (each dot = salesman)</h3>
-          <ChartCanvas
-            type="scatter"
-            data={scatterData}
-            tall
-            options={{
-              plugins: {
-                legend: { display: false },
-                tooltip: {
-                  callbacks: {
-                    label: (c: { raw: { n: string; x: number; y: number } }) =>
-                      `${c.raw.n} — net ${formatNumber(c.raw.x)}, return ${c.raw.y.toFixed(1)}%`,
-                  },
-                },
-              },
-              scales: {
-                x: { ticks: { callback: (v: number) => formatCompact(v) }, title: { display: true, text: "Net sales" } },
-                y: { ticks: { callback: (v: number) => `${v}%` }, title: { display: true, text: "Return %" } },
-              },
-            }}
-          />
+          <ChartCanvas type="scatter" data={scatterData} tall options={SALESMAN_SCATTER_OPTIONS} />
         </div>
       </div>
 
@@ -1321,51 +1425,8 @@ export function ReturnsTab({ sales, filters }: { sales: SalesData; filters: Glob
   const [retMetric, setRetMetric] = useState<"v" | "p">("v");
   const prevYear = retYear - 1;
 
-  const computed = useMemo(() => {
-    const mon = (y: number, rg: number[]) => {
-      const a = new Array<number>(12).fill(0);
-      const n = new Array<number>(12).fill(0);
-      const tt = new Array<number>(12).fill(0);
-      for (const r of sales.k1) {
-        if (!h.p1(r)) continue;
-        const m = r[0];
-        if (yearOfMonth(h.months, m) !== y) continue;
-        const k = monthIndexOfMonth(h.months, m);
-        n[k] += r[7];
-        if (r[6] === 1 || r[6] === 2) tt[k] += -r[8];
-        if (rg.includes(r[6])) a[k] += -r[8];
-      }
-      return { a, n, tt };
-    };
-    const has = (y: number, k: number) => {
-      const i = h.months.indexOf(`${y}-${String(k + 1).padStart(2, "0")}`);
-      return i >= 0 && h.retMonths.has(i);
-    };
-    const series = (y: number, rg: number[]) => {
-      const { a, n, tt } = mon(y, rg);
-      return MONTH_NAMES.map((_, k) =>
-        has(y, k) ? (retMetric === "v" ? a[k] : n[k] + tt[k] > 0 ? (a[k] / (n[k] + tt[k])) * 100 : null) : null,
-      );
-    };
-    const okM = (k: number) =>
-      has(retYear, k) &&
-      has(prevYear, k) &&
-      !h.partialSet.has(h.months.indexOf(`${retYear}-${String(k + 1).padStart(2, "0")}`));
-    const cm = MONTH_NAMES.filter((_, k) => okM(k));
-    const cmLabel = cm.length ? `${cm[0]}–${cm[cm.length - 1]} (same months)` : "no common months";
-    const totalY = (y: number, rg: number[]) => {
-      const { a, n, tt } = mon(y, rg);
-      let s = 0;
-      let nn = 0;
-      for (let k = 0; k < 12; k++) {
-        if (okM(k)) {
-          s += a[k];
-          nn += n[k] + tt[k];
-        }
-      }
-      return { s, nn };
-    };
-
+  // 1) Reason, item, and customer return breakdowns do not depend on retYear or retMetric.
+  const detailTables = useMemo(() => {
     const dm = new Map<number, { r: number; q: number }>();
     for (const r of sales.k6) {
       if (!h.inRange(r[0]) || !(filters.op < 0 || r[1] === filters.op) || !(filters.ch < 0 || r[2] === filters.ch)) continue;
@@ -1383,12 +1444,6 @@ export function ReturnsTab({ sales, filters }: { sales: SalesData; filters: Glob
     }));
     const reasonTotal = reasonRows.reduce((s, a) => s + a.r, 0);
 
-    const byBrand = [...h.groupCube(sales.k1, (r) => r[5], h.p1, 7, 0, false).entries()]
-      .map(([k, a]) => ({ ...a, k, name: sales.dims.brand[k] ?? "" }))
-      .filter((a) => a.r < 0);
-    const byCh = [...h.groupCube(sales.k1, (r) => r[2], h.p1, 7, 0, false).entries()]
-      .map(([k, a]) => ({ ...a, k, name: h.chLabel(k) }))
-      .filter((a) => a.r < 0);
     const byItem = [...h.groupCube(sales.k2, (r) => r[0], h.p2, 3, 1, false).entries()]
       .map(([k, a]) => ({ ...a, k, name: sales.items[k][1] }))
       .filter((a) => a.r < 0)
@@ -1400,49 +1455,151 @@ export function ReturnsTab({ sales, filters }: { sales: SalesData; filters: Glob
       .sort((a, b) => a.r - b.r)
       .slice(0, 15);
 
+    return { reasonRows, reasonTotal, byItem, byCust };
+  }, [sales.k6, sales.rdl, sales.rgs, sales.k2, sales.items, sales.k3, sales.custs, filters.op, filters.ch, h]);
+
+  // 2) Single pass over sales.k1 computes cur/prev year monthly series plus brand & channel return tables.
+  const k1Agg = useMemo(() => {
+    const curDmg = new Float64Array(12);
+    const curExp = new Float64Array(12);
+    const curNet = new Float64Array(12);
+    const prvDmg = new Float64Array(12);
+    const prvExp = new Float64Array(12);
+    const prvNet = new Float64Array(12);
+    const brandMap = new Map<number, SalesAgg>();
+    const chMap = new Map<number, SalesAgg>();
+
+    const addMap = (map: Map<number, SalesAgg>, key: number, r: number[], m: number) => {
+      let a = map.get(key);
+      if (!a) {
+        a = zeroAgg();
+        map.set(key, a);
+      }
+      addAgg(a, r, 7);
+      a.mths++;
+      if (h.retMask[m] === 1) a.nr += r[7];
+    };
+
+    for (const r of sales.k1) {
+      if (!h.p1(r)) continue;
+      const m = r[0];
+      const yr = h.monthYear[m];
+      if (yr === retYear) {
+        const k = h.monthOfYear[m];
+        curNet[k] += r[7];
+        if (r[6] === 1) curDmg[k] += -r[8];
+        else if (r[6] === 2) curExp[k] += -r[8];
+      } else if (yr === prevYear) {
+        const k = h.monthOfYear[m];
+        prvNet[k] += r[7];
+        if (r[6] === 1) prvDmg[k] += -r[8];
+        else if (r[6] === 2) prvExp[k] += -r[8];
+      }
+      if (h.inRange(m)) {
+        addMap(brandMap, r[5], r, m);
+        addMap(chMap, r[2], r, m);
+      }
+    }
+
+    const hasCur = MONTH_NAMES.map((_, k) => {
+      const i = h.indexForYm(retYear, k);
+      return i >= 0 && h.retMask[i] === 1;
+    });
+    const hasPrv = MONTH_NAMES.map((_, k) => {
+      const i = h.indexForYm(prevYear, k);
+      return i >= 0 && h.retMask[i] === 1;
+    });
+    const okM = MONTH_NAMES.map((_, k) => {
+      const i = h.indexForYm(retYear, k);
+      return hasCur[k] && hasPrv[k] && !h.partialSet.has(i);
+    });
+    const cm = MONTH_NAMES.filter((_, k) => okM[k]);
+    const cmLabel = cm.length ? `${cm[0]}–${cm[cm.length - 1]} (same months)` : "no common months";
+
+    const sumCommon = (retArr: Float64Array, netArr: Float64Array, dmgArr: Float64Array, expArr: Float64Array) => {
+      let s = 0;
+      let nn = 0;
+      for (let k = 0; k < 12; k++) {
+        if (okM[k]) {
+          s += retArr[k];
+          nn += netArr[k] + dmgArr[k] + expArr[k];
+        }
+      }
+      return { s, nn };
+    };
+
+    const byBrand = [...brandMap.entries()]
+      .map(([k, a]) => ({ ...a, k, name: sales.dims.brand[k] ?? "" }))
+      .filter((a) => a.r < 0);
+    const byCh = [...chMap.entries()]
+      .map(([k, a]) => ({ ...a, k, name: h.chLabel(k) }))
+      .filter((a) => a.r < 0);
+
     return {
+      curDmg,
+      curExp,
+      curNet,
+      prvDmg,
+      prvExp,
+      prvNet,
+      hasCur,
+      hasPrv,
       cmLabel,
-      d1: totalY(retYear, [1]),
-      e1: totalY(retYear, [2]),
-      d0: totalY(prevYear, [1]),
-      e0: totalY(prevYear, [2]),
+      d1: sumCommon(curDmg, curNet, curDmg, curExp),
+      e1: sumCommon(curExp, curNet, curDmg, curExp),
+      d0: sumCommon(prvDmg, prvNet, prvDmg, prvExp),
+      e0: sumCommon(prvExp, prvNet, prvDmg, prvExp),
+      byBrand,
+      byCh,
+    };
+  }, [sales.k1, sales.dims.brand, h, retYear, prevYear]);
+
+  // 3) Switching Value <-> % only re-maps the 12-month arrays with zero cube scans.
+  const charts = useMemo(() => {
+    const buildSeries = (
+      hasArr: boolean[],
+      netArr: Float64Array,
+      dmgArr: Float64Array,
+      expArr: Float64Array,
+      kind: "dmg" | "exp" | "comb",
+    ) =>
+      MONTH_NAMES.map((_, k) => {
+        if (!hasArr[k]) return null;
+        const val = kind === "dmg" ? dmgArr[k] : kind === "exp" ? expArr[k] : dmgArr[k] + expArr[k];
+        if (retMetric === "v") return val;
+        const denom = netArr[k] + dmgArr[k] + expArr[k];
+        return denom > 0 ? (val / denom) * 100 : null;
+      });
+
+    return {
       chartDmg: {
         labels: [...MONTH_NAMES],
         datasets: [
-          { label: String(retYear), backgroundColor: "#d64545", data: series(retYear, [1]) },
-          { type: "line", label: String(prevYear), borderColor: "#14213d", backgroundColor: "#14213d", borderDash: [5, 4], pointRadius: 4, spanGaps: false, data: series(prevYear, [1]) },
+          { label: String(retYear), backgroundColor: "#d64545", data: buildSeries(k1Agg.hasCur, k1Agg.curNet, k1Agg.curDmg, k1Agg.curExp, "dmg") },
+          { type: "line", label: String(prevYear), borderColor: "#14213d", backgroundColor: "#14213d", borderDash: [5, 4], pointRadius: 4, spanGaps: false, data: buildSeries(k1Agg.hasPrv, k1Agg.prvNet, k1Agg.prvDmg, k1Agg.prvExp, "dmg") },
         ],
       },
       chartExp: {
         labels: [...MONTH_NAMES],
         datasets: [
-          { label: String(retYear), backgroundColor: "#e19a1a", data: series(retYear, [2]) },
-          { type: "line", label: String(prevYear), borderColor: "#14213d", backgroundColor: "#14213d", borderDash: [5, 4], pointRadius: 4, spanGaps: false, data: series(prevYear, [2]) },
+          { label: String(retYear), backgroundColor: "#e19a1a", data: buildSeries(k1Agg.hasCur, k1Agg.curNet, k1Agg.curDmg, k1Agg.curExp, "exp") },
+          { type: "line", label: String(prevYear), borderColor: "#14213d", backgroundColor: "#14213d", borderDash: [5, 4], pointRadius: 4, spanGaps: false, data: buildSeries(k1Agg.hasPrv, k1Agg.prvNet, k1Agg.prvDmg, k1Agg.prvExp, "exp") },
         ],
       },
       chartComb: {
         labels: [...MONTH_NAMES],
         datasets: [
-          { label: String(retYear), backgroundColor: "#8e5bd0", data: series(retYear, [1, 2]) },
-          { type: "line", label: String(prevYear), borderColor: "#14213d", backgroundColor: "#14213d", borderDash: [5, 4], pointRadius: 4, spanGaps: false, data: series(prevYear, [1, 2]) },
+          { label: String(retYear), backgroundColor: "#8e5bd0", data: buildSeries(k1Agg.hasCur, k1Agg.curNet, k1Agg.curDmg, k1Agg.curExp, "comb") },
+          { type: "line", label: String(prevYear), borderColor: "#14213d", backgroundColor: "#14213d", borderDash: [5, 4], pointRadius: 4, spanGaps: false, data: buildSeries(k1Agg.hasPrv, k1Agg.prvNet, k1Agg.prvDmg, k1Agg.prvExp, "comb") },
         ],
       },
-      reasonRows,
-      reasonTotal,
-      byBrand,
-      byCh,
-      byItem,
-      byCust,
     };
-  }, [sales, filters, h, retYear, prevYear, retMetric]);
+  }, [k1Agg, retYear, prevYear, retMetric]);
+
+  const computed = { ...detailTables, ...k1Agg, ...charts };
 
   const isPct = retMetric === "p";
-  const yOpt = {
-    scales: {
-      y: { ticks: { callback: (v: number) => (isPct ? `${v}%` : formatCompact(v)) }, grid: { color: "#eef1f6" } },
-      x: { grid: { display: false } },
-    },
-  };
+  const yOpt = isPct ? RETURNS_Y_OPT_PCT : RETURNS_Y_OPT_VALUE;
 
   const retCols = (header: string): TableColumn<SalesAgg & { k: number; name: string }>[] => [
     { header, left: true, value: (a) => a.name },
@@ -1550,22 +1707,43 @@ export function ReturnAlertsTab({ sales, filters }: { sales: SalesData; filters:
 
   const isItem = mode === "item";
 
-  const { rows, repeatCount, totalFlagged, uniqueFlagged } = useMemo(() => {
+  // Build per-entity monthly series once per cube/filter change so editing thr/minVal never rescans 100k+ rows.
+  const entitySeries = useMemo(() => {
     const cube = isItem ? sales.k2 : sales.k3;
     const pr = isItem ? h.p2 : h.p3;
-    const ser = new Map<number, { n: number; r: number; g: number }[]>();
-    for (const r of cube) {
-      if (!pr(r)) continue;
-      let s = ser.get(r[0]);
+    const nM = h.nM;
+    const ser = new Map<number, { r: Float64Array; g: Float64Array }>();
+    for (const row of cube) {
+      if (!pr(row)) continue;
+      const k = row[0];
+      let s = ser.get(k);
       if (!s) {
-        s = Array.from({ length: h.nM }, () => ({ n: 0, r: 0, g: 0 }));
-        ser.set(r[0], s);
+        s = { r: new Float64Array(nM), g: new Float64Array(nM) };
+        ser.set(k, s);
       }
-      s[r[1]].n += r[3];
-      s[r[1]].r += r[4];
-      s[r[1]].g += r[3] - r[4];
+      const m = row[1];
+      s.r[m] += row[4];
+      s.g[m] += row[3] - row[4];
     }
 
+    const entries: { k: number; avg: number; r: Float64Array; g: Float64Array }[] = [];
+    for (const [k, s] of ser) {
+      let sumG = 0;
+      let activeMonths = 0;
+      for (let m = 0; m < nM; m++) {
+        if (s.g[m] > 0) {
+          sumG += s.g[m];
+          activeMonths++;
+        }
+      }
+      if (activeMonths > 0) {
+        entries.push({ k, avg: sumG / activeMonths, r: s.r, g: s.g });
+      }
+    }
+    return entries;
+  }, [sales.k2, sales.k3, h, isItem]);
+
+  const { rows, repeatCount, totalFlagged, uniqueFlagged } = useMemo(() => {
     const out: {
       k: number;
       m: number;
@@ -1581,16 +1759,17 @@ export function ReturnAlertsTab({ sales, filters }: { sales: SalesData; filters:
       flags: number;
     }[] = [];
     const cnt = new Map<number, number>();
+    const thrRatio = thr / 100;
 
-    for (const [k, s] of ser) {
-      const ac = s.filter((x) => x.g > 0);
-      if (!ac.length) continue;
-      const avg = ac.reduce((a, x) => a + x.g, 0) / ac.length;
+    for (const entry of entitySeries) {
+      const { k, avg, r, g } = entry;
       for (let m = 0; m < h.nM; m++) {
-        if (!h.inRange(m) || !h.retMonths.has(m)) continue;
-        const R = -s[m].r;
-        if (R < minVal || R / avg < thr / 100) continue;
-        const nx = m + 1 < h.nM ? s[m + 1] : null;
+        if (!h.inRange(m) || h.retMask[m] !== 1) continue;
+        const R = -r[m];
+        if (R < minVal || R / avg < thrRatio) continue;
+        const hasNx = m + 1 < h.nM;
+        const nxG = hasNx ? g[m + 1] : Number.NaN;
+        const nxR = hasNx ? -r[m + 1] : Number.NaN;
         const meta = isItem ? sales.items[k] : sales.custs[k];
         out.push({
           k,
@@ -1601,9 +1780,9 @@ export function ReturnAlertsTab({ sales, filters }: { sales: SalesData; filters:
           R,
           avg,
           pct: R / avg,
-          nx: nx ? nx.g : Number.NaN,
-          vs: nx && avg ? nx.g / avg : Number.NaN,
-          nxr: nx ? -nx.r : Number.NaN,
+          nx: nxG,
+          vs: hasNx && avg ? nxG / avg : Number.NaN,
+          nxr: nxR,
           flags: 0,
         });
         cnt.set(k, (cnt.get(k) ?? 0) + 1);
@@ -1614,10 +1793,10 @@ export function ReturnAlertsTab({ sales, filters }: { sales: SalesData; filters:
     return {
       rows: out,
       totalFlagged: out.reduce((s, o) => s + o.R, 0),
-      uniqueFlagged: new Set(out.map((o) => o.k)).size,
+      uniqueFlagged: cnt.size,
       repeatCount: [...cnt.values()].filter((v) => v >= 2).length,
     };
-  }, [sales, h, isItem, thr, minVal]);
+  }, [entitySeries, sales.items, sales.custs, sales.dims.brand, h, isItem, thr, minVal]);
 
   const cols = useMemo<TableColumn<(typeof rows)[number]>[]>(
     () => [

@@ -157,6 +157,15 @@ export function TradingDistribution() {
     brand: -1,
   });
   const rangeInitializedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const loadedKeysRef = useRef(new Set<DataKey>());
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const sales = useMemo(
     () =>
@@ -220,11 +229,12 @@ export function TradingDistribution() {
     if (tab === "overview" || tab === "brand") toFetch.add("fin");
 
     for (const key of toFetch) {
-      if (loaded[key] !== undefined) continue;
+      if (loadedKeysRef.current.has(key)) continue;
       const isRequired = required.includes(key);
       fetchDataset(key)
         .then((value) => {
-          if (cancelled) return;
+          if (!mountedRef.current) return;
+          loadedKeysRef.current.add(key);
           setLoaded((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
           if (key === "salesCore" && !rangeInitializedRef.current) {
             rangeInitializedRef.current = true;
@@ -237,7 +247,7 @@ export function TradingDistribution() {
           }
         })
         .catch((err) => {
-          if (!cancelled && isRequired) {
+          if (!cancelled && mountedRef.current && isRequired) {
             setError(err instanceof Error ? err.message : "unknown error");
           }
         });
@@ -246,7 +256,7 @@ export function TradingDistribution() {
     return () => {
       cancelled = true;
     };
-  }, [tab, loaded]);
+  }, [tab]);
 
   function resetFilters() {
     if (!sales) return;

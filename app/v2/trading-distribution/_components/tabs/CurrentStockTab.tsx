@@ -18,9 +18,10 @@ import { KpiGrid } from "../KpiGrid";
 export function CurrentStockTab({ data }: { data: CurrentStockData }) {
   const [filter, setFilter] = useState<StockFilter>(NO_STOCK_FILTER);
   const options = useMemo(() => filterOptions(data.lines), [data.lines]);
-  const items = useMemo(() => groupByItem(filterStock(data.lines, filter)), [data.lines, filter]);
-  const locations = useMemo(() => groupByLocation(filterStock(data.lines, filter)), [data.lines, filter]);
-  const totals = summarize(items, locations);
+  const filteredLines = useMemo(() => filterStock(data.lines, filter), [data.lines, filter]);
+  const items = useMemo(() => groupByItem(filteredLines), [filteredLines]);
+  const locations = useMemo(() => groupByLocation(filteredLines), [filteredLines]);
+  const totals = useMemo(() => summarize(items, locations), [items, locations]);
   const loadedAt = new Date(data.loadedAt).toLocaleString("en-GB", { timeZone: "Asia/Qatar" });
 
   const pick = (field: keyof StockFilter) => (event: React.ChangeEvent<HTMLSelectElement>) =>
