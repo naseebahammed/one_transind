@@ -24,7 +24,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
   for (const attachment of attachments) {
     // An old-format .xls is tried only when a rule names it; it is converted to .xlsx once downloaded.
     // A PDF is tried the same way, only when a rule names it.
-    const ruled = rulesFor(attachment.name, attachment.sender).length > 0;
+    const ruled = rulesFor(attachment.name, attachment.sender, attachment.subject).length > 0;
     const legacy = ruled && /\.xls$/i.test(attachment.name);
     const skip = mailSkipReason(ruled ? attachment.name.replace(/\.(xls|pdf)$/i, ".xlsx") : attachment.name, attachment.size, MAX_UPLOAD_BYTES);
     const base = { received: attachment.received, sender: attachment.sender, file: attachment.name };
@@ -33,7 +33,7 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
       if (skip !== "image" && !/\.xls$/i.test(attachment.name)) { lines.push({ ...base, rule: "", status: "skipped", note: skip }); outcomes.push({ messageId: attachment.messageId, loaded: false }); }
       continue;
     }
-    const rules = rulesFor(attachment.name, attachment.sender);
+    const rules = rulesFor(attachment.name, attachment.sender, attachment.subject);
     if (!rules.length) {
       lines.push({ ...base, rule: "", status: "no rule", note: "" });
       outcomes.push({ messageId: attachment.messageId, loaded: false });

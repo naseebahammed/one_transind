@@ -68,6 +68,18 @@ test("top perfume monthly sales is loaded only from naseeb or mohammed, not unni
   assert.deepEqual(rulesFor("Top Perfume Daily Sales Report Nov -2026.xlsx", "unnik@transindgroup.com"), []);
 });
 
+test("the Top Perfumes branch mailbox (tpwakra) is accepted as sender", () => {
+  assert.deepEqual(rulesFor("TOP PERFUMES SALES  DEC2026.xlsx", "tpwakra@transindgroup.com").map((r) => r.name), ["Top Perfume monthly sales"]);
+});
+
+test("top perfume is also found by the mail subject when the file name does not say it", () => {
+  const names = (file: string, sender: string, subject: string) => rulesFor(file, sender, subject).map((rule) => rule.name);
+  assert.deepEqual(names("Sales 30-11-2026.xlsx", "naseeb@transindgroup.com", "FW: TOP PERFUME DAILY SALES"), ["Top Perfume monthly sales"]);
+  assert.deepEqual(names("Sales 30-11-2026.pdf", "naseeb@transindgroup.com", "FW: TOP PERFUME DAILY SALES"), []);
+  assert.deepEqual(names("Sales 30-11-2026.xlsx", "unnik@transindgroup.com", "FW: TOP PERFUME DAILY SALES"), []);
+  assert.deepEqual(names("Sales 30-11-2026.xlsx", "naseeb@transindgroup.com", "Weekly note"), []);
+});
+
 test("Pavati's daily PDF is mapped, other PDFs are not", () => {
   const names = (file: string, sender: string) => rulesFor(file, sender).map((rule) => rule.name);
   assert.deepEqual(names("SALES FOR 29TH NOVEMBER 2026.pdf", "pavati@transindgroup.com"), ["Pavati daily PDF"]);

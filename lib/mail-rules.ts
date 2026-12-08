@@ -6,6 +6,7 @@ export type MailRule = {
   name: string;
   type: string; // an upload type of app/admin/al-manzil (loadReportFile) or one of SALES_REPORT_TYPES (loadSalesReport)
   file: RegExp;
+  subject?: RegExp; // also accepts any .xlsx attachment of a mail whose subject matches, when the file name does not
   sender?: RegExp;
   company: { sector: string; name?: RegExp };
   branch?: RegExp; // for per-branch reports (daily sales deposit): the one branch of the company the file belongs to
@@ -35,7 +36,7 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Deposit: Burger Stop Gharafa", type: "receipts", file: /msg burger stop.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^gharafa$/i },
   { name: "Deposit: Mr. Shawarma Musherib", type: "receipts", file: /mr\s*shawarma\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^mr\.?\s*shawarma$/i }, branch: /^musherib$/i },
   { name: "Deposit: Burger Stop Musherib", type: "receipts", file: /burger\s*stop\s*musherib.*daily sales deposit/i, company: { sector: SECTOR.foodBeverage, name: /^burger\s*stop$/i }, branch: /^musherib$/i },
-  { name: "Top Perfume monthly sales", type: "branch_blocks", sender: /^(naseeb|mohammed)@transindgroup\.com$/i, file: /top\s*perfume.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /top\s*perfume/i } },
+  { name: "Top Perfume monthly sales", type: "branch_blocks", sender: /^(naseeb|mohammed|tpwakra)@transindgroup\.com$/i, file: /top\s*perfume.*\.xlsx$/i, subject: /top\s*perfumes?\s*daily\s*sales/i, company: { sector: SECTOR.retail, name: /top\s*perfume/i } },
   // The file name and branch are guesses from the dsr test file: a wrong one fails safe (skipped, or "0 branches match"), it never loads into another branch.
   { name: "Dukan Food monthly sales", type: "dukan", sender: /^naseeb@transindgroup\.com$/i, file: /duk?h?an.*\.xlsx$/i, company: { sector: SECTOR.retail, name: /duk?h?an/i }, branch: /ummu?\s*salal/i },
   // Arrives as an old-format .xls (converted on load). The "-SUMMARY" copy has old dates and is not matched.
@@ -46,7 +47,8 @@ export const MAIL_RULES: readonly MailRule[] = [
   { name: "Fleet expense report", type: "fleet_expense", sender: /^unnik@transindgroup\.com$/i, file: /(vehicle|fleet)\s*expense/i, company: trading },
 ];
 
-export const rulesFor = (file: string, sender: string): MailRule[] => MAIL_RULES.filter((rule) => rule.file.test(file) && (!rule.sender || rule.sender.test(sender)));
+export const rulesFor = (file: string, sender: string, subject = ""): MailRule[] =>
+  MAIL_RULES.filter((rule) => (rule.file.test(file) || (!!rule.subject?.test(subject) && /\.xlsx$/i.test(file))) && (!rule.sender || rule.sender.test(sender)));
 
 /** The one company a rule loads into; anything else (none or several) is an error so nothing lands in a guessed company. */
 export function pickCompany<T extends { id: number; name: string }>(rule: MailRule, companies: readonly T[]): { company: T } | { error: string } {

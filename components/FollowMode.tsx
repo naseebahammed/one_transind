@@ -54,7 +54,8 @@ export function FollowMode() {
     if (appliedScroll.current !== null && Math.abs(scroll.y - appliedScroll.current) < 0.005) return;
     const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     appliedScroll.current = scroll.y;
-    window.scrollTo({ top: Math.round(scroll.y * max), behavior: "smooth" });
+    // Plain scrollTo(x, y): mobile browsers ignore or cancel the smooth options form when it is called several times a second.
+    window.scrollTo(0, Math.round(scroll.y * max));
   }, []);
 
   const call = useCallback(async (action?: string, person?: string, light = false, people?: string[]) => {

@@ -10,6 +10,7 @@ import { translator } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { AL_MANZIL_NAME, dailyYears, keyFor, occupancy, report, revenueLines, years, loadReports } from "@/lib/reports";
 import { listCompanies } from "@/lib/companies";
+import { listTenancies } from "@/lib/tenancy";
 import { CompareChart } from "@/components/charts";
 import { CompanySelect } from "@/components/CompanySelect";
 import { YearSelect } from "@/components/YearSelect";
@@ -66,6 +67,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
     return activeKeys.length > 0 && activeKeys.every((k) => sum(report(reports, y, k).totalCost) !== 0);
   };
   const costed = costedIn(cur);
+  const units = selected ? (await listTenancies().catch(() => [])).filter((r) => r.companyId === selected.id) : []; // the monthly occupancy workbook's roster; empty until it is uploaded
+  // No costs for the chosen year yet (expenses not uploaded): show the latest earlier year that has them, labelled with its year.
+  const costYear = costed ? cur : [...ys].reverse().find((y) => y < cur && costedIn(y));
+  const cc = R[costYear ? ys.indexOf(costYear) : idx];
+  const latestCosts = `${translate("Latest year with cost data")} (${cur} ${translate("not uploaded")})`;
   // One company: the stay report's room plus other revenue wins, the P&L only fills months it does not cover. "All": the P&L first, as the stay report cannot be added across companies that have no daily report.
   const monthRevenue = (j: number) => R[j].revenue.map((v, m) => { const stayMonth = O[j][m], withRoom = !all || R.some((x) => sum(x.roomRent) !== 0), daily = stayMonth.other + (withRoom ? stayMonth.room : 0); return all ? v || daily : daily || v; });
   const salesNow = monthRevenue(idx), salesBefore = idx > 0 ? monthRevenue(idx - 1) : undefined, sales = sum(salesNow);
@@ -100,10 +106,10 @@ async function Content({ searchParams }: { searchParams: Params }) {
         <>
           <div className="kpis">
             <Kpi label={`${translate("Revenue")} ${cur}`} value={`${fmt(sales / 1e6, 2)} M`} delta={delta(sales, salesBefore && ytd(salesBefore))} spark={salesNow.map((v) => v / 1e6)} up={!salesBefore || sales >= ytd(salesBefore)} />
-            {costed ? <>
-              <Kpi label={`${translate("Total cost")} ${cur}`} value={`${fmt(cost / 1e6, 2)} M`} delta={delta(cost, p && ytd(p.totalCost))} spark={c.totalCost.map((v) => v / 1e6)} up={!p || cost <= ytd(p.totalCost)} />
-              <Kpi label={`${translate("Net profit")} ${cur}`} value={`${fmt(net / 1e6, 2)} M`} delta={delta(net, p && ytd(p.net))} spark={c.net.map((v) => v / 1e6)} up={!p || net >= ytd(p.net)} />
-              <Kpi label={translate("Net margin")} value={`${fmt(rev ? (net / rev) * 100 : 0, 1)}%`} />
+            {costYear ? <>
+              <Kpi label={`${translate("Total cost")} ${costYear}`} value={`${fmt(sum(cc.totalCost) / 1e6, 2)} M`} delta={costed ? delta(cost, p && ytd(p.totalCost)) : latestCosts} spark={cc.totalCost.map((v) => v / 1e6)} up={!costed || !p || cost <= ytd(p.totalCost)} />
+              <Kpi label={`${translate("Net profit")} ${costYear}`} value={`${fmt(sum(cc.net) / 1e6, 2)} M`} delta={costed ? delta(net, p && ytd(p.net)) : latestCosts} spark={cc.net.map((v) => v / 1e6)} up={!costed || !p || net >= ytd(p.net)} />
+              <Kpi label={`${translate("Net margin")} ${costYear}`} value={`${fmt(sum(cc.revenue) ? (sum(cc.net) / sum(cc.revenue)) * 100 : 0, 1)}%`} />
             </> : <Kpi label={translate("Cost, net profit and margin")} value="–" delta={translate("Not every company in view has cost data this year")} />}
           </div>
           <div className="grid">
@@ -119,6 +125,12 @@ async function Content({ searchParams }: { searchParams: Params }) {
             </Panel>
             {costed && <Panel span={6} title={`${translate("Cost breakdown")} - ${cur}`}>
               <HBars rows={c.costGroups.map(([l, d]) => ({ l, v: sum(d) / 1e6 })).sort((a, b) => b.v - a.v)} unit=" M" />
+            </Panel>}
+            {!!units.length && <Panel span={12} title={`${translate("Units")} - ${selected!.name}`} src={`${units.filter((r) => r.tenant).length} / ${units.length} ${translate("Occupied")} · ${translate("Rent / month (QAR)")}: ${fmt(sum(units.map((r) => r.rent ?? 0)))}`}>
+              <div className="tw"><table>
+                <thead><tr><th>{translate("Unit")}</th><th>{translate("Tenant")}</th><th>{translate("Contract start")}</th><th>{translate("Contract end")}</th><th className="n">{translate("Rent / month (QAR)")}</th></tr></thead>
+                <tbody>{units.map((r) => <tr key={r.line}><td>{r.unit}</td><td>{r.tenant ?? translate("Empty")}</td><td>{r.contractStart ?? "—"}</td><td>{r.contractEnd ?? "—"}</td><td className="n num">{r.rent ? fmt(r.rent) : "—"}</td></tr>)}</tbody>
+              </table></div>
             </Panel>}
             {ys.map((y, i) => { const v = sum(R[i].revenue), salesOfYear = sum(monthRevenue(i)), tc = sum(R[i].totalCost), n = sum(R[i].net); return (
               <Panel key={y} span={ys.length <= 2 ? 6 : 4} title={`${translate("Year by year")} - ${y}`} src={`Full detail and upload: Admin › Company finance${selected ? ` (${selected.name})` : ""}`}>
