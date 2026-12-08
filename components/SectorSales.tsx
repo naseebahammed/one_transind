@@ -45,8 +45,11 @@ async function Content({ searchParams, sector, path, title, kind = "sales" }: Pr
   const grand = sales(reports, cur, all);
   const total = sel ? sales(reports, cur, keys) : grand;
   // Compare against the same months last year: the current year is usually only partly loaded.
-  const upto = Math.max(1, ...total.map((v, i) => (v ? i + 1 : 0)));
-  const grandUpto = Math.max(1, ...grand.map((v, i) => (v ? i + 1 : 0)));
+  // The current month is only part-loaded (daily receipts count as a whole month), so it stays out of the comparison period.
+  const finished = cur === currentYear ? Math.max(1, currentCalendarPeriod().month) : 12;
+  const upto = Math.min(finished, Math.max(1, ...total.map((v, i) => (v ? i + 1 : 0))));
+  const grandUpto = Math.min(finished, Math.max(1, ...grand.map((v, i) => (v ? i + 1 : 0))));
+  const inProgress = cur === currentYear && total[finished] ? MONTHS[finished] : null;
   const period = upto < 12 ? `Jan–${MONTHS[upto - 1]}` : translate("full year");
   const ytd = (a: number[]) => sum(a.slice(0, upto));
   const ownYears = years(reports, keys, kind);
@@ -63,6 +66,8 @@ async function Content({ searchParams, sector, path, title, kind = "sales" }: Pr
     return cCogs.length > 0 && cSales.slice(0, upto).every((s, m) => !s || cCogs.some((x) => x.m[m] !== 0));
   });
   const cogs = hasCogs ? -sum(cogsOf(keys).map((x) => ytd(x.m))) : null; // costs are stored negative
+  const cogsPartial = cogs === null && (sel ? [sel] : cos).some((c) => cogsOf(keyFor(c)).length > 0); // no explanation when a sector never enters COGS at all
+  const gaps = (sel ? [sel] : cos).map((c) => ({ name: c.name, months: sales(reports, cur, keyFor(c)).slice(0, upto).flatMap((v, i) => (v ? [] : [MONTHS[i]])) })).filter((g) => g.months.length);
   const filled = total.slice(0, upto).filter(Boolean).length || 1; // months with sales entered, not empty gaps
 
   return (
@@ -72,6 +77,13 @@ async function Content({ searchParams, sector, path, title, kind = "sales" }: Pr
         {cos.length > 1 && <CompanySelect companies={cos} value={sel?.id ?? "all"} allLabel={translate("All companies")} base={link(path, { year })} />}
         <YearSelect years={ys} value={cur} base={link(path, { company: sel && String(sel.id) })} />
       </div>
+      {(gaps.length > 0 || inProgress || cogsPartial) && (
+        <p className="note">
+          {gaps.map((g) => <span key={g.name}>{translate("No data entered for")} {g.name}: {g.months.join(", ")}. </span>)}
+          {inProgress && <span>{inProgress} {translate("is still in progress and left out of the comparison")}. </span>}
+          {cogsPartial && <span>{translate("Gross profit is hidden: cost of goods sold is not entered for every month with sales")}.</span>}
+        </p>
+      )}
       <div className="kpis">
         <Kpi label={`${translate(noun)} ${cur} (${period})`} value={money(ytd(total))} delta={prev ? <>{diff >= 0 ? "+" : "-"}{money(Math.abs(diff))} <Change pct={pct(ytd(total), ytd(prev))} /></> : undefined} spark={total.slice(0, upto).map((v) => v / 1e6)} up={!prev || ytd(total) >= ytd(prev)} />
         <Kpi label={`${translate("Same period")} ${cur - 1}`} value={prev ? money(ytd(prev)) : "—"} />
