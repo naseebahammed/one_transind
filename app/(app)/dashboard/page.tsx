@@ -320,7 +320,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
     <>
       <div className="kpis">
         <Kpi
-          label={translate("Sales this month")}
+          label={translate("Sales this month (posted)")}
           value={money(curGroupQar)}
           unit="QAR"
           delta={label}
@@ -347,7 +347,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
           <Suspense fallback={<PanelSkeleton span={12} height={240} />}>
             <TradingDrillPanel
               erpDrillPromise={erpDrillPromise}
-              title={translate("Sales this month")}
+              title={translate("Sales this month (posted)")}
               src={label}
               labels={labels}
               path={path}
@@ -359,7 +359,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
           </Suspense>
         ) : (
           <Drill
-            title={translate("Sales this month")} src={label} mode="mom" rows={rows} labels={labels} path={path}
+            title={translate("Sales this month (posted)")} src={label} mode="mom" rows={rows} labels={labels} path={path}
             levels={drillLevels} rootLabel={translate("All sectors")} all={all === "1"}
             language={language}
             href={(pp, a) => link("/dashboard", { p: pp.join("|"), all: a ? "1" : undefined })}

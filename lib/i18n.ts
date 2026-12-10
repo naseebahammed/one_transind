@@ -40,6 +40,7 @@ const ARABIC: Record<string, string> = {
   "Products": "المنتجات",
   "Companies": "الشركات",
   "Sales this month": "مبيعات هذا الشهر",
+  "Sales this month (posted)": "مبيعات هذا الشهر (المرحّلة)",
   "Revenue year to date": "الإيرادات منذ بداية العام",
   "Receivables outstanding": "الذمم المدينة المستحقة",
   "Employees": "الموظفون",
