@@ -210,7 +210,7 @@ test("client components and their transitive non-action imports never read proce
 
 test("secret and SQL-identifier environment variables are read only inside lib/server-config.ts", () => {
   const secretVarPattern =
-    /\bprocess\.env\.(?:PGPASSWORD|OPENAI_API_KEY|AUTH_SECRET|AUTH_MICROSOFT_ENTRA_ID_SECRET|ADMIN_LOGIN_HASH|SALES_TABLE|SALES_PERIOD)\b/;
+    /\bprocess\.env\.(?:PGPASSWORD|ANTHROPIC_API_KEY|AUTH_SECRET|AUTH_MICROSOFT_ENTRA_ID_SECRET|ADMIN_LOGIN_HASH|SALES_TABLE|SALES_PERIOD)\b/;
   const allowed = normalize(join(ROOT_DIR, "lib", "server-config.ts"));
   const appAndLibFiles = [
     ...walkFiles(APP_DIR),

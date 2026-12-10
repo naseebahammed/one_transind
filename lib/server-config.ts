@@ -22,12 +22,12 @@ export function databaseConfig(env: ServerEnv = process.env) {
   };
 }
 
-/** OpenAI API credentials and model selection, kept strictly on the server. */
-export function openAiConfig(env: ServerEnv = process.env) {
-  const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
+/** Anthropic (Claude) API credentials and model selection, kept strictly on the server. */
+export function anthropicConfig(env: ServerEnv = process.env) {
+  const apiKey = env.ANTHROPIC_API_KEY?.trim() || undefined;
   return {
     apiKey,
-    model: env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
+    model: env.ANTHROPIC_MODEL?.trim() || "claude-haiku-5-5",
   };
 }
 

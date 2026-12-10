@@ -17,7 +17,7 @@ Settings go in `.env.local`:
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | yes | Postgres connection. `PGPORT` defaults to 5432. |
 | `PGSSL` | no | `true` turns on SSL. |
 | `SALES_TABLE` | yes | The sales view the dashboard reads (columns `DOC_DATE`, `NET_AMOUNT`, `NET_COST`, ...). |
-| `OPENAI_API_KEY` | no | Turns on the "Ask" box. `OPENAI_MODEL` picks the model (default `gpt-4o-mini`). |
+| `ANTHROPIC_API_KEY` | no | Turns on the "Ask" box. `ANTHROPIC_MODEL` picks the model (default `claude-haiku-5-5`). |
 | `DB_INIT` | production only | `true` creates the `app` schema and loads seed data when the server starts. |
 
 ## Database setup

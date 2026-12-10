@@ -1,6 +1,6 @@
 import { apiGuard, requireUser } from "@/lib/guard";
 import { canOpen, type UserModules } from "@/lib/modules";
-import { askAnalyst, hasOpenAiKey } from "@/lib/ask-ai";
+import { askAnalyst, hasAnthropicKey } from "@/lib/ask-ai";
 import { cleanMultilineText } from "@/lib/input-validation";
 import { connection } from "next/server";
 import { getOverview, getOverviewBrands, getCustomers } from "@/lib/data";
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     if (!allowed.sales && !allowed.customers && !allowed.realEstate) {
       return Response.json({ error: "Ask AI has no data you are allowed to see. Ask an administrator for access to a module." }, { status: 403 });
     }
-    if (!hasOpenAiKey()) return Response.json({ error: "Ask AI is not configured." }, { status: 503 });
+    if (!hasAnthropicKey()) return Response.json({ error: "Ask AI is not configured." }, { status: 503 });
 
     const rawBody = await req.text();
     if (Buffer.byteLength(rawBody, "utf8") > 8_192) {
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
       return Response.json({ error: `Ask a question of 1-${MAX_Q} characters` }, { status: 400 });
     }
 
-    const data = await context(allowed); // before the timeout starts, so slow queries do not eat OpenAI's 20 s
+    const data = await context(allowed); // before the timeout starts, so slow queries do not eat Claude's 20 s
     const reply = await askAnalyst(data, question);
     if ("error" in reply) return Response.json({ error: reply.error }, { status: reply.status });
     return Response.json({ answer: reply.answer });

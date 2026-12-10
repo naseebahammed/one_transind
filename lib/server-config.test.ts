@@ -10,7 +10,7 @@ import {
   entraIssuer,
   hasAdminPasswordLogin,
   isDevLoginEnabled,
-  openAiConfig,
+  anthropicConfig,
   receiptsFromYear,
   salesTable,
   trustProxy,
@@ -33,12 +33,12 @@ test("databaseConfig parses port and SSL flag safely", () => {
   assert.deepEqual(tls.ssl, { rejectUnauthorized: false });
 });
 
-test("openAiConfig trims values, treats blank keys as unset, and defaults model", () => {
-  assert.deepEqual(openAiConfig({}), { apiKey: undefined, model: "gpt-4o-mini" });
-  assert.deepEqual(openAiConfig({ OPENAI_API_KEY: "   ", OPENAI_MODEL: " " }), { apiKey: undefined, model: "gpt-4o-mini" });
-  assert.deepEqual(openAiConfig({ OPENAI_API_KEY: " test-key ", OPENAI_MODEL: " gpt-4.1-mini " }), {
+test("anthropicConfig trims values, treats blank keys as unset, and defaults model", () => {
+  assert.deepEqual(anthropicConfig({}), { apiKey: undefined, model: "claude-haiku-5-5" });
+  assert.deepEqual(anthropicConfig({ ANTHROPIC_API_KEY: "   ", ANTHROPIC_MODEL: " " }), { apiKey: undefined, model: "claude-haiku-5-5" });
+  assert.deepEqual(anthropicConfig({ ANTHROPIC_API_KEY: " test-key ", ANTHROPIC_MODEL: " claude-sonnet-5-5 " }), {
     apiKey: "test-key",
-    model: "gpt-4.1-mini",
+    model: "claude-sonnet-5-5",
   });
 });
 
