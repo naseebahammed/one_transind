@@ -14,9 +14,12 @@ const LIVE_MILLISECONDS = 250;
 const FULL_EVERY = 4;
 const shortName = (email: string) => { const name = email.split("@")[0] || email; return name.charAt(0).toUpperCase() + name.slice(1); };
 const here = () => window.location.pathname + window.location.search;
+// Safari/WebKit disagrees with Chrome and Firefox on which element reports the page height and scroll position (html vs body, innerHeight vs the shrinking iOS address bar), so take the largest honest value of each.
+const pageMax = () => Math.max(0, Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) - document.documentElement.clientHeight);
+const pageTop = () => window.scrollY || window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
 const readScroll = () => {
-  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  return { y: max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0, path: here() };
+  const max = pageMax();
+  return { y: max > 0 ? Math.min(1, Math.max(0, pageTop() / max)) : 0, path: here() };
 };
 
 type QueuedAction = { action: string; person?: string; people?: string[] };
@@ -53,10 +56,14 @@ export function FollowMode() {
     if (!scroll) return;
     if (scroll.path && scroll.path !== here()) return;
     if (appliedScroll.current !== null && Math.abs(scroll.y - appliedScroll.current) < 0.005) return;
-    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const max = pageMax();
+    if (max === 0 && scroll.y > 0) return; // page not tall enough yet (still loading): try again on the next poll
     appliedScroll.current = scroll.y;
+    const top = Math.round(scroll.y * max);
     // Plain scrollTo(x, y): mobile browsers ignore or cancel the smooth options form when it is called several times a second.
-    window.scrollTo(0, Math.round(scroll.y * max));
+    window.scrollTo(0, top);
+    // Some WebKit builds ignore window.scrollTo while the other element is the scroller; set both directly.
+    if (Math.abs(pageTop() - top) > 2 && top <= max) { document.documentElement.scrollTop = top; document.body.scrollTop = top; }
   }, []);
 
   const call = useCallback(async (action?: string, person?: string, light = false, people?: string[]) => {

@@ -215,11 +215,11 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const now = currentCalendarPeriod();
   const allYears = years(reports, key);
   const selectableYears = [...new Set([...allYears, now.year])].sort((a, b) => a - b);
-  // No param = current year / current month; "all" shows every year / every month.
+  // No param = current year, all months to date; "all" shows every year / every month.
   const yearChoice = year ?? String(now.year);
   const pickedYear = yearChoice === "all" ? undefined : selectableYears.includes(Number(yearChoice)) ? Number(yearChoice) : now.year;
   const rawM = Number(m);
-  const pickedMonth = m === "all" ? undefined : Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM - 1 : now.month;
+  const pickedMonth = m === undefined || m === "all" ? undefined : Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM - 1 : now.month;
   const yearParam = pickedYear === undefined ? "all" : String(pickedYear);
   const monthParam = pickedMonth === undefined ? "all" : String(pickedMonth + 1);
   const am = (pickedYear ? [pickedYear] : allYears).map((y) => [y, report(reports, y, key)] as const), COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
