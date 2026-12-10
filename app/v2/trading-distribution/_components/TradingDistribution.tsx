@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import type { CurrentStockData } from "@/lib/current-stock";
+import type { CustomerRebateData, SalesExpenseData } from "@/lib/v2-rebate-expense-data";
 import {
   mergeOtherSlices,
   mergeSalesSlices,
@@ -27,6 +28,7 @@ import "./trading-distribution.css";
 const loadFinanceTabs = () => import("./tabs/FinanceTabs");
 const loadOperationsTabs = () => import("./tabs/OperationsTabs");
 const loadCurrentStockTab = () => import("./tabs/CurrentStockTab");
+const loadRebateExpenseTabs = () => import("./tabs/RebateExpenseTabs");
 
 const BudgetTab = lazy(() => loadFinanceTabs().then((m) => ({ default: m.BudgetTab })));
 const OtherIncomeTab = lazy(() => loadFinanceTabs().then((m) => ({ default: m.OtherIncomeTab })));
@@ -38,6 +40,9 @@ const FleetOverviewTab = lazy(() => loadOperationsTabs().then((m) => ({ default:
 const StockAgeingTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.StockAgeingTab })));
 const StockPositionTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.StockPositionTab })));
 const TtdTrucksTab = lazy(() => loadOperationsTabs().then((m) => ({ default: m.TtdTrucksTab })));
+
+const CustomerRebateTab = lazy(() => loadRebateExpenseTabs().then((m) => ({ default: m.CustomerRebateTab })));
+const SalesExpenseTab = lazy(() => loadRebateExpenseTabs().then((m) => ({ default: m.SalesExpenseTab })));
 
 const CurrentStockTab = lazy(() => loadCurrentStockTab().then((m) => ({ default: m.CurrentStockTab })));
 
@@ -53,7 +58,9 @@ type DataKey =
   | "ar"
   | "fin"
   | "payables"
-  | "currentStock";
+  | "currentStock"
+  | "customerRebate"
+  | "salesExpense";
 
 const DATA_URLS: Record<DataKey, string> = {
   salesCore: "/v2/data/sales-core.json",
@@ -68,6 +75,8 @@ const DATA_URLS: Record<DataKey, string> = {
   fin: "/v2/data/fin.json",
   payables: "/v2/data/supplier-payables.json",
   currentStock: "/v2/data/current-stock.json",
+  customerRebate: "/v2/data/customer-rebate.json",
+  salesExpense: "/v2/data/sales-expense.json",
 };
 
 interface DataTypeMap {
@@ -83,6 +92,8 @@ interface DataTypeMap {
   fin: FinData;
   payables: SupplierPayablesData;
   currentStock: CurrentStockData;
+  customerRebate: CustomerRebateData;
+  salesExpense: SalesExpenseData;
 }
 
 const inflightPromises = new Map<DataKey, Promise<unknown>>();
@@ -116,6 +127,8 @@ function requiredDatasetsForTab(tab: TabId): DataKey[] {
   if (tab === "oi" || tab === "rebate") return ["fin"];
   if (tab === "supplier") return ["payables"];
   if (tab === "currentstock") return ["currentStock"];
+  if (tab === "customerrebate") return ["customerRebate"];
+  if (tab === "salesexpense") return ["salesExpense"];
   if (tab === "ar") return ["ar"];
   if (tab === "ttd") return ["fleet", "salesCore"];
   if (tab === "fleet") return ["fleet"];
@@ -124,7 +137,7 @@ function requiredDatasetsForTab(tab: TabId): DataKey[] {
 
 function datasetsForCategory(categoryId: CategoryId): DataKey[] {
   if (categoryId === "sales") return ["salesCore"];
-  if (categoryId === "finance") return ["fin"];
+  if (categoryId === "finance") return ["fin", "customerRebate", "salesExpense"];
   if (categoryId === "inventory") return ["stockOps"];
   if (categoryId === "ar_ap") return ["ar", "payables"];
   return ["fleet"];
@@ -141,6 +154,7 @@ function warmBundleForCategory(categoryId: CategoryId) {
 
 function warmBundleForTab(tab: TabId) {
   if (tab === "budget" || tab === "oi" || tab === "rebate" || tab === "supplier") void loadFinanceTabs();
+  else if (tab === "customerrebate" || tab === "salesexpense") void loadRebateExpenseTabs();
   else if (tab === "currentstock") void loadCurrentStockTab();
   else if (tab === "stock" || tab === "stockpos" || tab === "ar" || tab === "ttd" || tab === "fleet") {
     void loadOperationsTabs();
@@ -197,6 +211,8 @@ export function TradingDistribution() {
   const fin = loaded.fin ?? null;
   const payables = loaded.payables ?? null;
   const currentStock = loaded.currentStock ?? null;
+  const customerRebate = loaded.customerRebate ?? null;
+  const salesExpense = loaded.salesExpense ?? null;
   const managerTargets = loaded.managerTargets ?? null;
 
   const activeCategory =
@@ -398,6 +414,8 @@ export function TradingDistribution() {
             {tab === "budget" && fin && sales && <BudgetTab fin={fin} sales={sales} />}
             {tab === "oi" && fin && <OtherIncomeTab fin={fin} />}
             {tab === "rebate" && fin && <RebatesTab fin={fin} />}
+            {tab === "customerrebate" && customerRebate && <CustomerRebateTab data={customerRebate} />}
+            {tab === "salesexpense" && salesExpense && <SalesExpenseTab data={salesExpense} />}
             {tab === "stock" && other && <StockAgeingTab other={other} />}
             {tab === "stockpos" && other && <StockPositionTab other={other} />}
             {tab === "currentstock" && currentStock && <CurrentStockTab data={currentStock} />}

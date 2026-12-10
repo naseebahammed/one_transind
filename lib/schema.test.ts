@@ -173,7 +173,7 @@ test("migrate applies 031_manual_report_data additively for all manual report ta
   const recordStep = executed.find((step) => step.sql.startsWith("INSERT INTO app.schema_migrations"));
   assert.ok(recordStep, "expected 031_manual_report_data to be recorded");
   assert.deepEqual(recordStep.params, ["031_manual_report_data"]);
-  assert.equal(LATEST_MIGRATION_ID, "069_merge_ms43_into_umm_salal");
+  assert.equal(LATEST_MIGRATION_ID, "071_rebate_and_expense");
 
   const sql = executed[executed.indexOf(recordStep) - 1].sql;
   assert.doesNotMatch(sql, /\b(DROP\s|DELETE\s+FROM|TRUNCATE\s|UPDATE\s|ALTER\s)\b/i);
@@ -537,4 +537,20 @@ test("migrate applies 065_sales_returns_reasons: only creates the credit-note re
   assert.match(sql, /CREATE MATERIALIZED VIEW IF NOT EXISTS app\.sales_returns_reasons AS/);
   assert.match(sql, /"DOC_TYPE" = ''''CR''''/);
   assert.doesNotMatch(sql, /(DROP|DELETE|TRUNCATE|UPDATE|ALTER)/i);
+});
+
+test("migrate applies 071_rebate_and_expense additively: two new tables, nothing dropped or altered", async () => {
+  const executed: { sql: string; params?: unknown[] }[] = [];
+  await migrate({
+    query: async (sql, params) => {
+      executed.push({ sql, params });
+      return { rows: [] };
+    },
+  }, "071_rebate_and_expense");
+  const record = executed.find((step) => step.params?.[0] === "071_rebate_and_expense");
+  assert.ok(record, "expected 071 to be recorded");
+  const sql = executed[executed.indexOf(record) - 1].sql;
+  assert.match(sql, /CREATE TABLE app\.customer_rebates/);
+  assert.match(sql, /CREATE TABLE app\.sales_expenses/);
+  assert.doesNotMatch(sql, /\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\b/i);
 });

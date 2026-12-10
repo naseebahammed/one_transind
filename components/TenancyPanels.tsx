@@ -1,4 +1,4 @@
-import { fmt } from "@/lib/format";
+import { fmt, MONTHS } from "@/lib/format";
 import { listTenancies, summarizeTenancy } from "@/lib/tenancy";
 import { Panel } from "@/components/ui";
 import { translator } from "@/lib/i18n";
@@ -21,8 +21,22 @@ export async function TenancyPanels() {
     ...b.summary.ending.filter((r) => r.daysLeft <= 60).map((r) => ({ building: b.name, unit: r.unit, status: `${translate("Ends in")} ${r.daysLeft} ${translate("days")}`, tenant: r.tenant ?? "", end: r.contractEnd ?? "", rent: r.rent, order: r.daysLeft })),
   ]).sort((a, b) => a.order - b.order || a.building.localeCompare(b.building));
 
+  // Rent of the contracts that end in each month of this year (rent is per month, so this is the monthly revenue that comes up for renewal).
+  const year = today.slice(0, 4);
+  const endingByMonth = MONTHS.map((month, i) => {
+    const rows = all.filter((r) => r.tenant && r.contractEnd?.startsWith(`${year}-${String(i + 1).padStart(2, "0")}`));
+    return { month, contracts: rows.length, rent: rows.reduce((n, r) => n + (r.rent ?? 0), 0) };
+  });
+
   return (
     <>
+      <Panel span={12} title={`${translate("Contracts ending by month")} - ${year}`} src={`${translate("Rent / month (QAR)")} · ${translate("As of")} ${today}`}>
+        <div className="tw"><table className="cmp">
+          <thead><tr><th>{translate("Month")}</th><th className="n">{translate("Contracts")}</th><th className="n">{translate("Rent / month (QAR)")}</th></tr></thead>
+          <tbody>{endingByMonth.map((m) => <tr key={m.month}><td>{m.month}</td><td className="n num">{m.contracts || "—"}</td><td className="n num">{m.rent ? fmt(m.rent) : "—"}</td></tr>)}</tbody>
+          <tfoot><tr><td>{translate("Total")}</td><td className="n num">{endingByMonth.reduce((n, m) => n + m.contracts, 0)}</td><td className="n num">{fmt(endingByMonth.reduce((n, m) => n + m.rent, 0))}</td></tr></tfoot>
+        </table></div>
+      </Panel>
       <Panel span={12} title={translate("Occupancy by building")} src={`${translate("Units")} · ${translate("As of")} ${today}`}>
         <div className="tw"><table className="cmp">
           <thead><tr><th>{translate("Building")}</th><th className="n">{translate("Units")}</th><th className="n">{translate("Occupied")}</th><th className="n">{translate("Occupancy")}</th><th className="n">{translate("Empty now")}</th><th className="n">{translate("Ending in 30 days")}</th><th className="n">{translate("in 60 days")}</th><th className="n">{translate("in 90 days")}</th></tr></thead>

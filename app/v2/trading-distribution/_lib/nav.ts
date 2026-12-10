@@ -31,6 +31,8 @@ export const NAV_CATEGORIES: NavCategory[] = [
       ["budget", "Budget vs Actual"],
       ["oi", "Other Income"],
       ["rebate", "Rebates"],
+      ["customerrebate", "Customer Rebates"],
+      ["salesexpense", "Sales Expenses"],
     ],
   },
   {

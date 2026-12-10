@@ -5,6 +5,7 @@ import { inTenant, normalizeEmail } from "@/lib/access";
 import { currentRole } from "@/lib/current-role";
 import { acquireConcurrency, checkMultiRateLimit, verifyAndConsumeBotChallenge } from "@/lib/rate-limit";
 import { adminEmails, entraIssuer, hasAdminPasswordLogin, isDevLoginEnabled, verifyAdminPassword } from "@/lib/server-config";
+import { recordLogin } from "@/lib/login-log";
 import { isListedEmail } from "@/lib/users";
 
 const MINUTE = 60_000;
@@ -64,12 +65,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/signin", error: "/no-access" },
   callbacks: {
     // Same tenant and on the approved list, else Auth.js sends them to /no-access.
-    async signIn({ account, profile }) {
-      if (account?.type === "credentials") return true; // authorize() already verified admin-password or dev credentials
+    async signIn({ account, profile, user }) {
+      if (account?.type === "credentials") { await recordLogin(user?.email ? normalizeEmail(user.email) : undefined); return true; } // authorize() already verified admin-password or dev credentials
       if (account?.provider !== "microsoft-entra-id") return false;
       const tenantId = (profile as { tid?: string } | undefined)?.tid;
       const email = (profile as { preferred_username?: string } | undefined)?.preferred_username;
-      return inTenant(tenantId, entraIssuer()) && !!(await currentRole(email, isListedEmail));
+      const allowed = inTenant(tenantId, entraIssuer()) && !!(await currentRole(email, isListedEmail));
+      if (allowed && email) await recordLogin(normalizeEmail(email));
+      return allowed;
     },
     jwt({ token, profile, user }) {
       const upn = (profile as { preferred_username?: string } | undefined)?.preferred_username ?? user?.email;

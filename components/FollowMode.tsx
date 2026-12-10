@@ -45,7 +45,8 @@ export function FollowMode() {
   const followingRef = useRef<FollowState["following"]>(null);
   const moved = useRef(false);
   const ticks = useRef(0);
-  const applied = useRef("");
+  // Kept in sessionStorage so a full page reload (not only a soft navigation) cannot make the follower jump to the leader's page again.
+  const applied = useRef(typeof window === "undefined" ? "" : window.sessionStorage.getItem("followApplied") ?? "");
   const appliedScroll = useRef<number | null>(null);
 
   const applyLeaderScroll = useCallback((scroll: { y: number; path: string | null } | null | undefined) => {
@@ -96,10 +97,11 @@ export function FollowMode() {
       if (action) setMessage(next.error ?? "");
       setState(next);
       const target = next.following;
-      if (!target) { applied.current = ""; appliedScroll.current = null; return; }
+      if (!target) { applied.current = ""; window.sessionStorage.removeItem("followApplied"); appliedScroll.current = null; return; }
       // Move only when the person being followed moves, so a page that redirects the follower away does not loop.
       if (target.online && !target.blocked && target.path && target.path !== applied.current) {
         applied.current = target.path;
+        window.sessionStorage.setItem("followApplied", target.path);
         appliedScroll.current = null;
         if (target.path !== here()) { router.push(target.path); return; }
       }

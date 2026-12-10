@@ -16,6 +16,7 @@ import {
   type SerializedJsonPayload,
 } from "@/lib/v2-trading-data";
 import { etagMatches } from "@/lib/v2-trading-slices";
+import { loadCustomerRebatePayload, loadSalesExpensePayload } from "@/lib/v2-rebate-expense-data";
 import { loadCurrentStock } from "@/lib/oracle-stock";
 import { getManagerTracking } from "@/lib/manager-tracking";
 import { currentCalendarPeriod } from "@/lib/period-calc";
@@ -35,6 +36,8 @@ const PAYLOAD_LOADERS = new Map<string, () => Promise<SerializedJsonPayload>>([
   ["other.json", loadV2OtherPayload],
   ["fin.json", loadV2FinPayload],
   ["supplier-payables.json", loadV2SupplierPayablesPayload],
+  ["customer-rebate.json", loadCustomerRebatePayload],
+  ["sales-expense.json", loadSalesExpensePayload],
 ]);
 
 const BASE_CACHE_HEADERS = {

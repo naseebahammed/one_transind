@@ -172,6 +172,33 @@ const TAB_SPECS: Record<TabId, TabSkeletonSpec> = {
       },
     ],
   },
+  customerrebate: {
+    note: "Customerwise sales rebate and progressive rebate for the uploaded period.",
+    localFilters: [["Period", "Latest period"]],
+    kpis: ["Sale value", "Rebate", "Progressive rebate", "Total rebate", "Customer groups"],
+    charts: ["Top 15 customer groups by total rebate"],
+    tables: [
+      {
+        title: "Rebate pivot",
+        columns: ["Customer group", "Sale value", "Rebate", "Progressive rebate", "Total rebate"],
+      },
+    ],
+  },
+  salesexpense: {
+    note: "Sales expenses by customer or ledger type, split by document code.",
+    localFilters: [
+      ["Month", "Latest month"],
+      ["Breakdown", "By customer"],
+    ],
+    kpis: ["Total sales expenses", "Document LF", "Document DS", "Document DP", "Document SD"],
+    charts: ["Top 15 customers by expense"],
+    tables: [
+      {
+        title: "Expense pivot",
+        columns: ["Customer", "LF", "DS", "DP", "SD", "Total"],
+      },
+    ],
+  },
   stock: {
     note: "Stock ageing and expiry risk calculated against 90-day average daily sales.",
     localFilters: [

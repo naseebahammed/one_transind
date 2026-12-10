@@ -16,6 +16,7 @@ import { UploadProfitability } from "@/components/admin/UploadProfitability";
 import { REPORT_UPLOAD_TYPES, UploadReport, type ReportUploadTypeKey } from "@/components/admin/UploadReport";
 import { UploadSettlements } from "@/components/admin/UploadSettlements";
 import { UploadSupplierAgeing } from "@/components/admin/UploadSupplierAgeing";
+import { UploadCustomerRebate, UploadSalesExpense } from "@/components/admin/UploadTradingReports";
 
 export type ImportCompany = {
   id: number;
@@ -177,6 +178,16 @@ export function ImportCenter({
               <div className="text-sm font-semibold">Bank position</div>
               <p className="text-xs text-muted-foreground">Upload an Excel workbook containing the dated daily bank facility sheet.</p>
               <UploadBankPosition />
+            </div>
+            <div className="space-y-2 py-4">
+              <div className="text-sm font-semibold">Customer rebates (Trading &amp; Distribution)</div>
+              <p className="text-xs text-muted-foreground">Upload the Customerwise Sales rebate / progressive rebate workbook. The period is read from the file.</p>
+              <UploadCustomerRebate />
+            </div>
+            <div className="space-y-2 py-4">
+              <div className="text-sm font-semibold">Sales expenses (Trading &amp; Distribution)</div>
+              <p className="text-xs text-muted-foreground">Choose the month and upload the sales expense workbook (customer and ledger sheets).</p>
+              <UploadSalesExpense />
             </div>
             <div className="space-y-2 pt-4">
               <div className="text-sm font-semibold">Brand budget (Trading &amp; Distribution)</div>

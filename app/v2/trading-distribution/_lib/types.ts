@@ -270,7 +270,9 @@ export type TabId =
   | "ar"
   | "ttd"
   | "fleet"
-  | "supplier";
+  | "supplier"
+  | "customerrebate"
+  | "salesexpense";
 
 export interface GlobalFilters {
   from: number;
