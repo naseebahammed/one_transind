@@ -140,17 +140,21 @@ export function parseBankPosition(grid: unknown[][]): { asOf: string | null; row
 export type BankPositionHistoryRow = { asOf: string; bank: string; facility: string; used: number };
 export type BankPositionKind = "cash" | "borrowing" | "guarantee";
 
-/** Totals per report date, oldest first: cash held, borrowing and guarantees as positive amounts, plus borrowing per bank (0 where a bank has none that day). */
+/** Totals per report date, oldest first: cash held, borrowing, net debt and guarantees as positive amounts, plus borrowing per bank (0 where a bank has none that day). */
 export function bankPositionTrend(history: BankPositionHistoryRow[]) {
   const dates = [...new Set(history.map((r) => r.asOf))].sort();
   const banks = [...new Set(history.map((r) => r.bank))];
   const sum = (date: string, kind: BankPositionKind, bank?: string) =>
     history.filter((r) => r.asOf === date && (!bank || r.bank === bank) && bankPositionKind(r) === kind).reduce((total, r) => total + r.used, 0);
+  const cash = dates.map((d) => sum(d, "cash"));
+  const borrowing = dates.map((d) => 0 - sum(d, "borrowing"));
+  const guarantees = dates.map((d) => 0 - sum(d, "guarantee"));
   return {
     dates,
-    cash: dates.map((d) => sum(d, "cash")),
-    borrowing: dates.map((d) => 0 - sum(d, "borrowing")),
-    guarantees: dates.map((d) => 0 - sum(d, "guarantee")),
+    cash,
+    borrowing,
+    netDebt: dates.map((_, i) => roundMoney(borrowing[i] - cash[i])),
+    guarantees,
     borrowingByBank: banks.map((bank) => ({ bank, values: dates.map((d) => 0 - sum(d, "borrowing", bank)) })),
   };
 }
@@ -159,4 +163,112 @@ export function bankPositionTrend(history: BankPositionHistoryRow[]) {
 export function bankPositionKind(row: Pick<BankPositionRow, "facility" | "used">): BankPositionKind {
   if (/\bl\/?[gc]\b|tender|performance|\bbond\b/i.test(row.facility)) return "guarantee";
   return row.used > 0 ? "cash" : "borrowing";
+}
+
+/** Remaining headroom on a facility: uses the sheet's explicit Available column when present, otherwise derives Limit - |Used| for credit facilities. */
+export function facilityAvailable(row: Pick<BankPositionRow, "facility" | "creditLimit" | "used" | "available">): number | null {
+  if (row.available !== null) return row.available;
+  if (bankPositionKind(row) === "cash") return null;
+  if (row.creditLimit === null || row.creditLimit <= 0) return null;
+  return roundMoney(Math.max(0, row.creditLimit - Math.abs(row.used)));
+}
+
+/** Drawn percentage of a credit facility's limit (0-100+, or null if no credit limit applies). */
+export function facilityUtilization(row: Pick<BankPositionRow, "facility" | "creditLimit" | "used">): number | null {
+  if (bankPositionKind(row) === "cash") return null;
+  if (row.creditLimit === null || row.creditLimit <= 0) return null;
+  return (Math.abs(row.used) / row.creditLimit) * 100;
+}
+
+/** High-level debt bucket for CFO debt-structure reporting. */
+export function facilityGroupName(facility: string): string {
+  if (/over\s*draft/i.test(facility)) return "Overdraft";
+  if (/\bdcf\b/i.test(facility)) return "DCF";
+  if (/\bltr\b|trust\s*receipt|trade/i.test(facility)) return "LTR / Trade Finance";
+  if (/loan/i.test(facility)) return "Term Loans";
+  return "Other Funded";
+}
+
+export type BankPositionSummary = {
+  cash: number;
+  borrowing: number;
+  netDebt: number;
+  guarantees: number;
+  borrowingLimit: number;
+  guaranteeLimit: number;
+  availableRoom: number;
+  utilizationPct: number | null;
+  guaranteeUtilizationPct: number | null;
+  annualInterest: number;
+  wacd: number | null;
+};
+
+/** CFO treasury rollup across any slice of bank position rows (group-wide or a single bank). */
+export function bankPositionSummary(rows: BankPositionRow[]): BankPositionSummary {
+  let cash = 0, borrowing = 0, guarantees = 0, borrowingLimit = 0, guaranteeLimit = 0, availableRoom = 0;
+  let annualInterest = 0, ratedBorrowing = 0;
+  for (const r of rows) {
+    const kind = bankPositionKind(r);
+    if (kind === "cash") {
+      cash += r.used;
+    } else if (kind === "borrowing") {
+      const owed = Math.max(0, -r.used);
+      borrowing += owed;
+      if (r.creditLimit !== null && r.creditLimit > 0) borrowingLimit += r.creditLimit;
+      const room = facilityAvailable(r);
+      if (room !== null && room > 0) availableRoom += room;
+      if (r.rate !== null && owed > 0) {
+        annualInterest += owed * r.rate;
+        ratedBorrowing += owed;
+      }
+    } else {
+      const issued = Math.max(0, -r.used);
+      guarantees += issued;
+      if (r.creditLimit !== null && r.creditLimit > 0) guaranteeLimit += r.creditLimit;
+    }
+  }
+  return {
+    cash: roundMoney(cash),
+    borrowing: roundMoney(borrowing),
+    netDebt: roundMoney(borrowing - cash),
+    guarantees: roundMoney(guarantees),
+    borrowingLimit: roundMoney(borrowingLimit),
+    guaranteeLimit: roundMoney(guaranteeLimit),
+    availableRoom: roundMoney(availableRoom),
+    utilizationPct: borrowingLimit > 0 ? (borrowing / borrowingLimit) * 100 : null,
+    guaranteeUtilizationPct: guaranteeLimit > 0 ? (guarantees / guaranteeLimit) * 100 : null,
+    annualInterest: roundMoney(annualInterest),
+    wacd: ratedBorrowing > 0 ? (annualInterest / ratedBorrowing) * 100 : null,
+  };
+}
+
+export type UtilizationAlert = {
+  bank: string;
+  account: string;
+  facility: string;
+  utilizationPct: number;
+  available: number;
+  creditLimit: number;
+  severity: "bad" | "warn";
+};
+
+/** Borrowing lines at or above thresholdPct (default 85%) utilization, ordered highest first. */
+export function highUtilizationAlerts(rows: BankPositionRow[], thresholdPct = 85): UtilizationAlert[] {
+  const alerts: UtilizationAlert[] = [];
+  for (const r of rows) {
+    if (bankPositionKind(r) !== "borrowing") continue;
+    const util = facilityUtilization(r);
+    if (util === null || util < thresholdPct || r.creditLimit === null) continue;
+    const avail = Math.max(0, facilityAvailable(r) ?? 0);
+    alerts.push({
+      bank: r.bank,
+      account: r.account,
+      facility: r.facility,
+      utilizationPct: util,
+      available: avail,
+      creditLimit: r.creditLimit,
+      severity: util >= 90 ? "bad" : "warn",
+    });
+  }
+  return alerts.sort((a, b) => b.utilizationPct - a.utilizationPct);
 }

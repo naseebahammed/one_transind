@@ -640,6 +640,39 @@ a.mark:focus-visible{outline:2px solid var(--cyan);border-radius:10px}
 .app tbody tr:hover td{background:rgba(140,160,255,.045)}
 .app table.sticky-col tbody tr:hover td:first-child{background:var(--panel-2)}
 .app table.pl tbody tr:hover td{background:var(--panel-2)}
+.app tfoot td{border-top:2px solid var(--line-strong);border-bottom:0;font-weight:700;color:var(--ink);background:rgba(140,160,255,.04)}
+
+/* Bank position CFO view */
+.bank-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px}
+.bank-toolbar-left,.bank-toolbar-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.bank-search{background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--ink);min-width:190px}
+.bank-search::placeholder{color:var(--muted)}
+.bank-alert{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:var(--r);background:var(--panel);border:1px solid rgba(255,107,122,.35)}
+.bank-alert.warn{border-color:rgba(255,190,85,.38)}
+.bank-alert-msg{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink);min-width:0}
+.bank-alert-link{font-size:12.5px;font-weight:600;color:var(--cyan);text-decoration:none;white-space:nowrap}
+.bank-alert-link:hover{text-decoration:underline}
+.bank-util-row{display:grid;gap:5px;text-decoration:none;color:inherit;padding:6px 8px;border-radius:8px;transition:background .15s}
+.bank-util-row:hover{background:var(--brand-soft)}
+.bank-util-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}
+.bank-util-track{height:8px;border-radius:99px;background:rgba(140,160,255,.12);overflow:hidden}
+.bank-util-fill{height:100%;border-radius:99px;background:var(--brand)}
+.bank-util-fill.warn{background:var(--warn)}
+.bank-util-fill.bad{background:var(--bad)}
+.bank-mix-list{display:grid;gap:10px}
+.bank-mix-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+.bank-contingent{margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bank-row-link{color:var(--ink);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.bank-row-link:hover{color:var(--cyan)}
+.fin-band{display:grid;gap:14px}
+.fin-band-sep{padding-top:16px;border-top:1px solid var(--line)}
+.fin-band-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px}
+.fin-band-title{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.fin-band-title h2{font-size:15px;margin:0}
+.fin-band-bar{width:4px;height:18px;border-radius:99px;background:var(--brand);flex:none}
+.fin-band-bar.good{background:var(--good)}
+.fin-band-bar.warn{background:var(--warn)}
+.fin-row-active td{background:rgba(91,124,255,.11)}
 
 @media print{
   .app{grid-template-columns:1fr!important}

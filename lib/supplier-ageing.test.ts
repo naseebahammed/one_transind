@@ -25,3 +25,23 @@ test("supplier ageing: a bad amount or duplicate account is reported, a missing 
   assert.match(bad.errors[1], /twice/);
   assert.match(parseSupplierAgeing([["x"]]).errors[0], /header row/);
 });
+
+test("supplier ageing summary: computes owed, advances, net payables, aged buckets and concentration", async () => {
+  const { supplierAgeingSummary } = await import("./supplier-ageing.ts");
+  const s = supplierAgeingSummary([
+    { accountNo: "1", name: "Big Co", days1To30: -600, days31To60: -200, days61To90: 0, days91To120: 0, days121To180: 0, days181To360: 0, overOneYear: -200, total: -1000 },
+    { accountNo: "2", name: "Small Co", days1To30: -100, days31To60: 0, days61To90: 0, days91To120: -100, days121To180: 0, days181To360: 0, overOneYear: 0, total: -200 },
+    { accountNo: "3", name: "Advance Co", days1To30: 300, days31To60: 0, days61To90: 0, days91To120: 0, days121To180: 0, days181To360: 0, overOneYear: 0, total: 300 },
+  ]);
+  assert.equal(s.totalOwed, 1200);
+  assert.equal(s.advances, 300);
+  assert.equal(s.netPayables, 900);
+  assert.equal(s.creditorCount, 2);
+  assert.equal(s.advanceCount, 1);
+  assert.equal(s.over90, 300);
+  assert.equal(s.overOneYear, 200);
+  assert.equal(s.overOneYearCount, 1);
+  assert.equal(s.buckets.length, 7);
+  assert.equal(s.buckets[0].amount, 700);
+  assert.equal(s.buckets[6].amount, 200);
+});

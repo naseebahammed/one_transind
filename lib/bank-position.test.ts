@@ -80,6 +80,34 @@ test("bank position trend: totals per date, oldest first, with borrowing per ban
     { asOf: "2026-12-06", bank: "Doha Bank", facility: "L/G", used: -7 },
   ]);
   assert.deepEqual(t.dates, ["2026-12-06", "2026-12-09"]);
-  assert.deepEqual([t.cash, t.borrowing, t.guarantees], [[10, 0], [100, 50], [7, 0]]);
+  assert.deepEqual([t.cash, t.borrowing, t.netDebt, t.guarantees], [[10, 0], [100, 50], [90, 50], [7, 0]]);
   assert.deepEqual(t.borrowingByBank, [{ bank: "QNB", values: [0, 50] }, { bank: "Doha Bank", values: [100, 0] }]);
+});
+
+test("bank position summary: computes net debt, derived headroom, utilization, WACD and alerts", async () => {
+  const { bankPositionSummary, highUtilizationAlerts, facilityAvailable } = await import("./bank-position.ts");
+  const sample = [
+    { bank: "Doha Bank", account: "A1", facility: "Overdraft A/C", creditLimit: 1000, rate: 0.05, used: -860, available: null },
+    { bank: "CBQ", account: "A2", facility: "Overdraft A/C", creditLimit: 1000, rate: 0.06, used: -950, available: 50 },
+    { bank: "Doha Bank", account: "A3", facility: "Current A/C", creditLimit: null, rate: null, used: 310, available: null },
+    { bank: "Doha Bank", account: "A4", facility: "L/G", creditLimit: 500, rate: 0.005, used: -200, available: null },
+  ];
+  assert.equal(facilityAvailable(sample[0]), 140);
+  const s = bankPositionSummary(sample);
+  assert.equal(s.cash, 310);
+  assert.equal(s.borrowing, 1810);
+  assert.equal(s.netDebt, 1500);
+  assert.equal(s.guarantees, 200);
+  assert.equal(s.borrowingLimit, 2000);
+  assert.equal(s.availableRoom, 190);
+  assert.equal(Number(s.utilizationPct?.toFixed(1)), 90.5);
+  assert.equal(s.annualInterest, 100);
+  assert.equal(Number(s.wacd?.toFixed(2)), 5.52);
+
+  const alerts = highUtilizationAlerts(sample);
+  assert.equal(alerts.length, 2);
+  assert.equal(alerts[0].bank, "CBQ");
+  assert.equal(alerts[0].severity, "bad");
+  assert.equal(alerts[1].bank, "Doha Bank");
+  assert.equal(alerts[1].severity, "warn");
 });
