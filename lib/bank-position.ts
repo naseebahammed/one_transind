@@ -19,21 +19,22 @@ const isNumber = (c: unknown): c is number => typeof c === "number" && Number.is
 // Heading text -> bank name. The first match wins, so "Oman Arab Bank" is listed before "Arab Bank".
 const BANKS: [RegExp, string][] = [
   [/^oman arab bank/i, "Oman Arab Bank"], [/^(doha bank)/i, "Doha Bank"], [/^(qatar national bank|qnb)\b/i, "QNB"], [/^arab bank/i, "Arab Bank"],
-  [/^(commercial bank in qatar|cbq)\b/i, "CBQ"], [/^mashreq/i, "Mashreq"], [/^hsbc/i, "HSBC"], [/^other account/i, "Other"],
+  [/^(commercial bank in qatar|cbq)\b/i, "CBQ"], [/^mashreq/i, "Mashreq"], [/^hsbc/i, "HSBC"], [/^other(s| account)/i, "Other"],
 ];
 const bankOf = (heading: string) => BANKS.find(([pattern]) => pattern.test(heading))?.[1] ?? null;
 
 /** The report date: Excel stores it as a serial number (days since 1899-12-30) or the reader hands back a Date. */
 function dateOf(cell: unknown): string | null {
   if (cell instanceof Date) return isNaN(+cell) ? null : cell.toISOString().slice(0, 10);
+  if (typeof cell === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cell)) return cell; // the workbook reader hands real date cells over as ISO text
   if (isNumber(cell) && cell > 40000 && cell < 80000) return new Date(Math.round((cell - 25569) * 86400000)).toISOString().slice(0, 10);
   return null;
 }
 
-/** A sheet qualifies when a row near the top starts with "BANK POSITION AS OF" and carries a real date cell (the old 2015 sheet has the date only as text). */
+/** A sheet qualifies when a row near the top starts with "BANK POSITION AS OF" (or the newer "Bank Position (Bank-Wise) Report as of") and carries a real date cell (the old 2015 sheet has the date only as text). */
 export function bankPositionDate(grid: unknown[][]): string | null {
   for (const row of grid.slice(0, 6)) {
-    if (!/^bank position as of/i.test(text(row[0]))) continue;
+    if (!/^bank position (\(bank-wise\) report )?as of/i.test(row.map(text).find(Boolean) ?? "")) continue;
     const found = row.map(dateOf).find((d) => d);
     if (found) return found;
   }
@@ -46,9 +47,47 @@ export function pickBankPositionSheet<T extends { grid: unknown[][] }>(sheets: T
   return dated.sort((a, b) => b.asOf.localeCompare(a.asOf))[0] ?? null;
 }
 
+/** The newer "Bank Position (Bank-Wise)" sheet: facility types down the side, one Limit / Used / Rate block per bank across the top. The TOTAL rows and columns are sums of what is read here, so they are left out. */
+function parseBankWise(grid: unknown[][], asOf: string, top: number) {
+  const rows: BankPositionRow[] = [], errors: string[] = [];
+  const labelCol = grid[top].findIndex((c) => /^type of facility$/i.test(text(c)));
+  const names = grid[top], subs = grid[top + 1] ?? [];
+  const banks: { bank: string; limit: number; used: number; rate: number }[] = [];
+  for (let c = labelCol + 1; c < names.length; c++) {
+    const heading = text(names[c]);
+    if (!heading || heading === text(names[c - 1])) continue; // empty, or the rest of a merged heading (Excel repeats it in every cell)
+    if (/^total/i.test(heading)) break;
+    const bank = bankOf(heading);
+    if (!bank) { errors.push(`Unknown bank heading "${heading}".`); continue; }
+    let end = c + 1;
+    while (end < names.length && (!text(names[end]) || text(names[end]) === heading)) end++;
+    const find = (word: RegExp) => { for (let k = c; k < end; k++) if (word.test(text(subs[k]))) return k; return -1; };
+    banks.push({ bank, limit: find(/^limit/i), used: find(/^used/i), rate: find(/^rate/i) });
+  }
+  for (let r = top + 2; r < grid.length; r++) {
+    const facility = text(grid[r][labelCol]);
+    if (!facility) break;
+    if (/^total/i.test(facility)) continue;
+    for (const b of banks) {
+      const cell = (k: number) => (k < 0 ? null : grid[r][k]);
+      const usedCell = cell(b.used), limitCell = cell(b.limit), rateCell = cell(b.rate);
+      const used = usedCell === null || usedCell === undefined || text(usedCell) === "" ? 0 : isNumber(usedCell) ? usedCell : NaN;
+      if (Number.isNaN(used)) { errors.push(`Row ${r + 1} (${facility}, ${b.bank}): "${text(usedCell)}" is not a number.`); continue; }
+      const creditLimit = isNumber(limitCell) ? limitCell : null;
+      if (used === 0 && !creditLimit) continue; // facility with nothing on it
+      const rate = isNumber(rateCell) && rateCell >= 0 && rateCell <= 1 ? rateCell : null;
+      rows.push({ bank: b.bank, account: "—", facility, creditLimit: creditLimit === null ? null : roundMoney(creditLimit), rate, used: roundMoney(used), available: null });
+    }
+  }
+  if (!rows.length && !errors.length) errors.push("No facility rows were found in the bank position sheet.");
+  return { asOf, rows, errors };
+}
+
 export function parseBankPosition(grid: unknown[][]): { asOf: string | null; rows: BankPositionRow[]; errors: string[] } {
   const asOf = bankPositionDate(grid);
   if (!asOf) return { asOf, rows: [], errors: ["No 'BANK POSITION AS OF' row with a date was found. Upload the sheet that holds the current bank position."] };
+  const bankWiseTop = grid.findIndex((row) => row.some((c) => /^type of facility$/i.test(text(c))));
+  if (bankWiseTop >= 0) return parseBankWise(grid, asOf, bankWiseTop);
 
   const rows: BankPositionRow[] = [], errors: string[] = [], seenBlocks = new Set<string>();
   let bank = "", title = "", inBlock = false, skipBlock = false, block: BankPositionRow[] = [], account = "";
@@ -98,7 +137,23 @@ export function parseBankPosition(grid: unknown[][]): { asOf: string | null; row
   return { asOf, rows, errors };
 }
 
+export type BankPositionHistoryRow = { asOf: string; bank: string; facility: string; used: number };
 export type BankPositionKind = "cash" | "borrowing" | "guarantee";
+
+/** Totals per report date, oldest first: cash held, borrowing and guarantees as positive amounts, plus borrowing per bank (0 where a bank has none that day). */
+export function bankPositionTrend(history: BankPositionHistoryRow[]) {
+  const dates = [...new Set(history.map((r) => r.asOf))].sort();
+  const banks = [...new Set(history.map((r) => r.bank))];
+  const sum = (date: string, kind: BankPositionKind, bank?: string) =>
+    history.filter((r) => r.asOf === date && (!bank || r.bank === bank) && bankPositionKind(r) === kind).reduce((total, r) => total + r.used, 0);
+  return {
+    dates,
+    cash: dates.map((d) => sum(d, "cash")),
+    borrowing: dates.map((d) => 0 - sum(d, "borrowing")),
+    guarantees: dates.map((d) => 0 - sum(d, "guarantee")),
+    borrowingByBank: banks.map((bank) => ({ bank, values: dates.map((d) => 0 - sum(d, "borrowing", bank)) })),
+  };
+}
 
 /** Guarantees and letters of credit are commitments, not drawn cash; other negative rows are borrowing (overdraft, LTR, DCF, loans); positive rows are cash held. */
 export function bankPositionKind(row: Pick<BankPositionRow, "facility" | "used">): BankPositionKind {

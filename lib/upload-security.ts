@@ -2,6 +2,7 @@
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 export const MAX_XLSX_ENTRIES = 250;
+export const MAX_XLSX_ENTRIES_BANK_POSITION = 500; // the bank position workbook carries ~100 sheets, most of them hidden
 export const MAX_XLSX_SINGLE_ENTRY_BYTES = 25 * 1024 * 1024;
 export const MAX_XLSX_TOTAL_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 export const MAX_CSV_LINES = 50_000;
@@ -109,6 +110,7 @@ function findZipEndOfCentralDirectory(buf: Buffer): number {
  */
 export function inspectWorkbookArchive(
   buf: Buffer,
+  maxEntries = MAX_XLSX_ENTRIES,
 ): { ok: true; mimeType: string } | { ok: false; error: string } {
   if (!buf.length) return { ok: false, error: "Uploaded file is empty." };
 
@@ -125,7 +127,7 @@ export function inspectWorkbookArchive(
     const centralDirSize = buf.readUInt32LE(eocdOffset + 12);
     const centralDirOffset = buf.readUInt32LE(eocdOffset + 16);
 
-    if (totalEntries === 0 || totalEntries > MAX_XLSX_ENTRIES) {
+    if (totalEntries === 0 || totalEntries > maxEntries) {
       return { ok: false, error: "Workbook contains too many internal sheets or objects." };
     }
     if (centralDirOffset === 0xffffffff || centralDirSize === 0xffffffff || centralDirOffset + centralDirSize > eocdOffset) {

@@ -43,8 +43,8 @@ export function checkWorkbookDimensions(wb: ExcelJS.Workbook) {
 }
 
 /** A workbook from .xlsx or .csv bytes, told apart by content rather than the file name. Throws a readable message. */
-export async function readWorkbook(buf: Buffer) {
-  const inspection = inspectWorkbookArchive(buf);
+export async function readWorkbook(buf: Buffer, maxEntries?: number) {
+  const inspection = inspectWorkbookArchive(buf, maxEntries);
   if (!inspection.ok) throw new Error(inspection.error);
 
   const wb = new ExcelJS.Workbook();

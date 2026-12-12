@@ -47,3 +47,39 @@ test("bank position: guarantees and letters of credit are told apart from borrow
   assert.equal(kind("OVER DRAFT A/C", -1), "borrowing");
   assert.equal(kind("CURRENT A/C", 50), "cash");
 });
+
+test("bank position: the Bank-Wise layout is read per bank, with totals and empty facilities left out", () => {
+  const bankWise = [
+    [null], [null, "Bank Position (Bank-Wise) Report as of ", null, null, null, null, null, null, null, null, 46367],
+    [null, "Type of Facility", "Doha Bank", null, null, "HSBC Bank", null, null, "Others", null, "TOTAL LIMIT"],
+    [null, null, "Limit", "Used (Balance)", "Rate", "Limit", "Used (Balance)", "Rate", "Used (Balance)", "Rate"],
+    [null, "Current A/C", 0, 912310, null, null, 10074.28, null, 0, 0, 0],
+    [null, "Overdraft A/C", 29500000, -25475343.44, 0.0385, null, null, null, 0, 0, 29500000],
+    [null, "Fixed Deposit", 0, 0, 0.0235, null, null, null, 0, 0, 0], // nothing on it: not kept
+    [null, "Total per Bank w/o LG", 1, 1, null, null, 1],
+    [null, "L/G", 56000000, -26933950, 0.0035],
+    [],
+    [null, "Total per Bank", 1, 1],
+  ];
+  const { asOf, rows, errors } = parseBankPosition(bankWise);
+  assert.deepEqual(errors, []);
+  assert.equal(asOf, "2026-12-11");
+  assert.deepEqual(rows.map((r) => [r.bank, r.facility, r.used]), [
+    ["Doha Bank", "Current A/C", 912310], ["HSBC", "Current A/C", 10074.28],
+    ["Doha Bank", "Overdraft A/C", -25475343.44], ["Doha Bank", "L/G", -26933950],
+  ]);
+  assert.equal(pickBankPositionSheet([{ grid: bankWise }])?.asOf, "2026-12-11");
+});
+
+test("bank position trend: totals per date, oldest first, with borrowing per bank", async () => {
+  const { bankPositionTrend } = await import("./bank-position.ts");
+  const t = bankPositionTrend([
+    { asOf: "2026-12-09", bank: "QNB", facility: "Overdraft A/C", used: -50 },
+    { asOf: "2026-12-06", bank: "Doha Bank", facility: "Current A/C", used: 10 },
+    { asOf: "2026-12-06", bank: "Doha Bank", facility: "Overdraft A/C", used: -100 },
+    { asOf: "2026-12-06", bank: "Doha Bank", facility: "L/G", used: -7 },
+  ]);
+  assert.deepEqual(t.dates, ["2026-12-06", "2026-12-09"]);
+  assert.deepEqual([t.cash, t.borrowing, t.guarantees], [[10, 0], [100, 50], [7, 0]]);
+  assert.deepEqual(t.borrowingByBank, [{ bank: "QNB", values: [0, 50] }, { bank: "Doha Bank", values: [100, 0] }]);
+});
