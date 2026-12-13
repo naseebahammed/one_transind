@@ -8,18 +8,106 @@ import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator, type Language } from "@/lib/i18n";
 import { getLanguage } from "@/lib/language";
 import { getOutstandingByCustomer, getReceivables } from "@/lib/receivables";
-import { fmt, MONTHS, MONTH_NAMES, pct } from "@/lib/format";
+import { fmt, MONTHS, MONTH_NAMES, money, pct, sum } from "@/lib/format";
 import { OutstandingTable } from "@/components/OutstandingTable";
+import { CustomerPicker } from "@/components/customer-picker";
 import { MonthSelect } from "@/components/MonthSelect";
 import { CompanySelect } from "@/components/CompanySelect";
 import { YearSelect } from "@/components/YearSelect";
-import { BrandList, Kpi, MonthBars, Panel } from "@/components/ui";
-import { PageSkeleton, PanelSkeleton } from "@/components/PageSkeleton";
+import { BrandList, HBars, Kpi, MonthBars, Panel } from "@/components/ui";
+import { KpiSkeleton, PageSkeleton, PanelSkeleton } from "@/components/PageSkeleton";
 
 export const metadata = { title: "Customers · One Transind" };
 
-export default function Page({ searchParams }: { searchParams: Promise<{ c?: string; all?: string; pending?: string; m?: string; year?: string; g?: string }> }) {
-  return <Suspense fallback={<PageSkeleton kpis={0} hasFilters panels={2} />}><Content searchParams={searchParams} /></Suspense>;
+type Params = Promise<{ c?: string; pending?: string; m?: string; year?: string; g?: string; tab?: string }>;
+const TABS = [
+  ["profile", "Account profile"],
+  ["credit", "Overdue & credit"],
+] as const;
+
+export default function Page({ searchParams }: { searchParams: Params }) {
+  return (
+    <Suspense fallback={<PageSkeleton kpis={4} hasFilters panels={2} />}>
+      <Content searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function CustomerArKpi({
+  arPromise,
+  language,
+}: {
+  arPromise: ReturnType<typeof getReceivables>;
+  language: Language;
+}) {
+  const ar = await arPromise;
+  const translate = translator(language);
+  const totalAr = sum(ar.aging.map((a) => a.value));
+  const pendingVal = sum(ar.pending.map((p) => p.amount));
+  const overdueVal = sum(
+    ar.aging.filter((a) => !/not due|current|0/i.test(a.bucket)).map((a) => a.value),
+  );
+  return (
+    <Kpi
+      label={translate("AR balance")}
+      value={money(totalAr)}
+      unit="QAR"
+      delta={
+        ar.pending.length > 0
+          ? `${fmt(ar.pending.length)} ${translate("pending orders")} (${money(pendingVal)})`
+          : overdueVal > 0
+            ? `${money(overdueVal)} ${translate("past due")}`
+            : translate("Current")
+      }
+      up={overdueVal <= 0}
+    />
+  );
+}
+
+async function CreditKpis({
+  owingPromise,
+  customerCount,
+  language,
+}: {
+  owingPromise: ReturnType<typeof getOutstandingByCustomer>;
+  customerCount: number;
+  language: Language;
+}) {
+  const owing = await owingPromise;
+  const translate = translator(language);
+  const totalOverdue = sum(owing.map((r) => r.overdue));
+  const totalBalance = sum(owing.map((r) => r.balance));
+  const over90Count = owing.filter((r) => r.oldestOverdueDays >= 90).length;
+  const overduePct = totalBalance > 0 ? (totalOverdue / totalBalance) * 100 : 0;
+
+  return (
+    <div className="kpis">
+      <Kpi
+        label={translate("Top-50 overdue")}
+        value={money(totalOverdue)}
+        unit="QAR"
+        delta={`${fmt(overduePct, 1)}% ${translate("of top-50 balance")}`}
+        up={overduePct < 30}
+      />
+      <Kpi
+        label={translate("Top-50 outstanding")}
+        value={money(totalBalance)}
+        unit="QAR"
+        delta={`${fmt(owing.length)} ${translate("debtor accounts")}`}
+      />
+      <Kpi
+        label={translate("Accounts > 90 days")}
+        value={fmt(over90Count)}
+        delta={translate("oldest overdue ≥ 90d")}
+        up={over90Count === 0}
+      />
+      <Kpi
+        label={translate("Active customers")}
+        value={fmt(customerCount)}
+        delta={translate("with YTD sales")}
+      />
+    </div>
+  );
 }
 
 async function OutstandingPanel({
@@ -34,7 +122,10 @@ async function OutstandingPanel({
   const owing = await owingPromise;
   const translate = translator(language);
   return (
-    <Panel title={translate("Outstanding by customer")} src={`${translate("QAR, top 50 by overdue amount")}${group ? ` · ${group}` : ""}`}>
+    <Panel
+      title={translate("Outstanding by customer")}
+      src={`${translate("QAR, top 50 by overdue amount")}${group ? ` · ${group}` : ""}`}
+    >
       <OutstandingTable rows={owing} />
     </Panel>
   );
@@ -45,7 +136,6 @@ async function PendingOrdersPanel({
   customerId,
   customerName,
   pending,
-  all,
   m,
   rawYear,
   g,
@@ -55,7 +145,6 @@ async function PendingOrdersPanel({
   customerId: string;
   customerName: string;
   pending?: string;
-  all?: string;
   m?: string;
   rawYear?: string;
   g?: string;
@@ -63,104 +152,288 @@ async function PendingOrdersPanel({
 }) {
   const ar = await arPromise;
   const translate = translator(language);
+  const totalPending = sum(ar.pending.map((p) => p.amount));
   return (
-    <Panel title={translate("Ordered, not yet delivered")} src={`${customerName} · ${translate("QAR, reservations without a delivery order")}`}>
-      {ar.pending.length ? <div className="tw"><table>
-        <thead><tr><th>{translate("Invoice")}</th><th>{translate("Date")}</th><th>{translate("Salesman")}</th><th className="n">{translate("Amount")}</th></tr></thead>
-        <tbody>{(pending ? ar.pending : ar.pending.slice(0, 10)).map((p) => <tr key={p.invoice}><td className="mono">{p.invoice}</td><td>{p.date}</td><td>{p.salesman ?? "—"}</td><td className="n num">{fmt(p.amount)}</td></tr>)}</tbody>
-      </table></div> : <p className="empty">{translate("None pending")}.</p>}
-      {!pending && ar.pending.length > 10 && <Link className="btn sm" href={link("/customers", { m, year: rawYear, g, c: customerId, all, pending: "1" })} style={{ marginTop: 10, display: "inline-block" }}>{translate("Show all")} ({fmt(ar.pending.length)})</Link>}
+    <Panel
+      title={translate("Ordered, not yet delivered")}
+      src={`${customerName} · ${fmt(ar.pending.length)} ${translate("orders")}`}
+    >
+      {ar.pending.length ? (
+        <div className="tw compact">
+          <table>
+            <thead>
+              <tr>
+                <th>{translate("Invoice")}</th>
+                <th>{translate("Date")}</th>
+                <th>{translate("Salesman")}</th>
+                <th className="n">{translate("Amount (QAR)")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(pending ? ar.pending : ar.pending.slice(0, 10)).map((p) => (
+                <tr key={p.invoice}>
+                  <td className="mono">{p.invoice}</td>
+                  <td className="mono" style={{ color: "var(--muted)" }}>{p.date}</td>
+                  <td style={{ color: "var(--muted)" }}>{p.salesman ?? "—"}</td>
+                  <td className="n num" style={{ fontWeight: 600, color: "var(--ink)" }}>{fmt(p.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={3}>{translate("Total")} ({fmt(ar.pending.length)})</td>
+                <td className="n num">{fmt(totalPending)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ) : (
+        <p className="empty">{translate("None pending")}.</p>
+      )}
+      {!pending && ar.pending.length > 10 && (
+        <Link
+          className="btn sm"
+          href={link("/customers", { m, year: rawYear, g, c: customerId, tab: "profile", pending: "1" })}
+          style={{ marginTop: 10, display: "inline-block" }}
+        >
+          {translate("Show all")} ({fmt(ar.pending.length)})
+        </Link>
+      )}
     </Panel>
   );
 }
 
-async function ArAgingPanel({ arPromise, language }: { arPromise: ReturnType<typeof getReceivables>; language: Language }) {
+async function ArAgingPanel({
+  arPromise,
+  language,
+}: {
+  arPromise: ReturnType<typeof getReceivables>;
+  language: Language;
+}) {
   const ar = await arPromise;
   const translate = translator(language);
+  const total = sum(ar.aging.map((a) => a.value));
+  const bucketCls = (bucket: string) => {
+    if (/90|120|180|over|360|\+/i.test(bucket)) return "bad";
+    if (/31|60|61/i.test(bucket)) return "warn";
+    return undefined;
+  };
   return (
-    <Panel title={translate("AR aging")} src={translate("QAR, days past due date")}>
-      <div className="tw"><table>
-        <thead><tr>{ar.aging.map((a) => <th key={a.bucket} className="n">{a.bucket}</th>)}<th className="n">{translate("Total")}</th></tr></thead>
-        <tbody><tr>{ar.aging.map((a) => <td key={a.bucket} className="n num">{fmt(a.value)}</td>)}<td className="n num"><b>{fmt(ar.aging.reduce((t, a) => t + a.value, 0))}</b></td></tr></tbody>
-      </table></div>
+    <Panel title={translate("AR aging")} src={`${translate("Total")}: ${money(total)} QAR`}>
+      {ar.aging.length && total > 0 ? (
+        <HBars
+          rows={ar.aging.map((a) => ({
+            l: a.bucket,
+            v: a.value,
+            cls: bucketCls(a.bucket),
+            after: total > 0 ? `${fmt((a.value / total) * 100, 1)}%` : undefined,
+          }))}
+          unit=" QAR"
+        />
+      ) : (
+        <p className="empty">{translate("No outstanding balance")}</p>
+      )}
     </Panel>
   );
 }
 
-async function Content({ searchParams }: { searchParams: Promise<{ c?: string; all?: string; pending?: string; m?: string; year?: string; g?: string }> }) {
+async function Content({ searchParams }: { searchParams: Params }) {
   await connection();
-  const [, language, { c: id, all, pending, m, year: rawYear, g }] = await Promise.all([
+  const [, language, { c: id, pending, m, year: rawYear, g, tab: rawTab }] = await Promise.all([
     requireUser("customers"),
     getLanguage(),
     searchParams,
   ]);
   const translate = translator(language);
   const now = currentCalendarPeriod();
-  const pickMonth = Number(m), pickYear = Number(rawYear);
+  const pickMonth = Number(m);
+  const pickYear = Number(rawYear);
   const targetYear = Number.isInteger(pickYear) && pickYear > 0 ? pickYear : now.year;
   const targetMonth = Number.isInteger(pickMonth) && pickMonth >= 1 && pickMonth <= 12 ? pickMonth - 1 : now.month;
+
   const d = await getCustomers(targetYear, targetMonth);
-  // Keep the chosen month and year in every link on this page.
-  const href = (params: Record<string, string | undefined>) => link("/customers", { m, year: rawYear, g, ...params });
+  const tab = TABS.find(([k]) => k === rawTab)?.[0] ?? "profile";
   const topYear = Math.max(now.year, d.latest.year);
   const years = [topYear - 2, topYear - 1, topYear];
-  // Groups come from the customers loaded here (top 60 by YTD sales).
   const groups = [...new Set(d.customers.map((x) => x.group).filter(Boolean))].sort();
   const group = groups.includes(g ?? "") ? g : undefined;
   const list = group ? d.customers.filter((x) => x.group === group) : d.customers;
   const c = list.find((x) => x.id === id) ?? list[0];
-  const filters = (
-    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-      <MonthSelect value={d.month} max={d.year === now.year ? now.month : 11} names={MONTH_NAMES} partial={d.year === now.year ? now.month : undefined} year={d.year} base={link("/customers", { year: String(d.year), c: id, all, g: group })} />
-      <YearSelect years={years} value={d.year} base={link("/customers", { m: String(d.month + 1), c: id, all, g: group })} />
-      <CompanySelect label={translate("Customer group")} param="g" companies={groups.map((x) => ({ id: x, name: x }))} value={group ?? "all"} allLabel={translate("All groups")} base={link("/customers", { m: String(d.month + 1), year: String(d.year) })} />
+
+  const href = (params: Record<string, string | undefined>) =>
+    link("/customers", { m, year: rawYear, g: group, tab, ...params });
+
+  const toolbar = (
+    <div className="bank-toolbar">
+      <div className="bank-toolbar-left">
+        <nav className="tabs" aria-label={translate("Customer views")}>
+          {TABS.map(([k, label]) => (
+            <Link
+              key={k}
+              href={link("/customers", { m, year: rawYear, g: group, c: id, tab: k })}
+              aria-pressed={tab === k}
+              style={{ textDecoration: "none" }}
+            >
+              {translate(label)}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <div className="bank-toolbar-right">
+        <CompanySelect
+          label={translate("Group")}
+          param="g"
+          companies={groups.map((x) => ({ id: x, name: x }))}
+          value={group ?? "all"}
+          allLabel={translate("All groups")}
+          base={link("/customers", { m: String(d.month + 1), year: String(d.year), tab })}
+        />
+        <YearSelect
+          years={years}
+          value={d.year}
+          base={link("/customers", { m: String(d.month + 1), c: id, g: group, tab })}
+        />
+        <MonthSelect
+          value={d.month}
+          max={d.year === now.year ? now.month : 11}
+          names={MONTH_NAMES}
+          partial={d.year === now.year ? now.month : undefined}
+          year={d.year}
+          base={link("/customers", { year: String(d.year), c: id, g: group, tab })}
+        />
+      </div>
     </div>
   );
-  if (!c) return <div style={{ display: "grid", gap: 16 }}>{filters}<p className="empty">No customers.</p></div>;
-  // Kick off live ERP receivables queries in parallel and stream their panels independently.
-  const arPromise = getReceivables(c.id);
-  const owingPromise = getOutstandingByCustomer(50, group);
-  const label = `${MONTHS[d.month]} ${d.year}`, ch = pct(c.mtd, c.lastMonth);
+
+  if (!c) {
+    return (
+      <>
+        {toolbar}
+        <p className="empty">{translate("No customers.")}</p>
+      </>
+    );
+  }
+
+  const arPromise = tab === "profile" ? getReceivables(c.id) : null;
+  const owingPromise = tab === "credit" ? getOutstandingByCustomer(50, group) : null;
+
+  const label = `${MONTHS[d.month]} ${d.year}`;
+  const ch = c.lastMonth > 0 ? pct(c.mtd, c.lastMonth) : null;
+  const listYtdTotal = sum(list.map((x) => x.ytd));
+  const ytdShare = listYtdTotal > 0 ? (c.ytd / listYtdTotal) * 100 : null;
   const series = [Array.from({ length: 12 }, (_, i) => (i <= d.month ? c.months[i] ?? 0 : null))];
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      {filters}
-      <div className="split" style={{ alignItems: "start" }}>
-        <div style={{ display: "grid", gap: 16, alignContent: "start", minWidth: 0 }}>
-          <Panel title={translate("Customers")} src={`${translate("Top")} ${list.length} / ${fmt(d.customerCount)} ${translate("by YTD sales")}`}>
-            <div className="list">
-              {(all ? list : list.slice(0, 10)).map((x) => (
-                <Link key={x.id} className="row" href={href({ c: x.id, all })} aria-current={x.id === c.id}>
-                  <span><b style={{ color: "var(--ink)" }}>{x.name}</b><br /><span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>{x.id} · {x.category}</span></span>
-                  <span className="num">{fmt(x.mtd)}</span>
-                </Link>
-              ))}
+    <>
+      {toolbar}
+
+      {/* TAB 1: ACCOUNT PROFILE */}
+      {tab === "profile" && (
+        <>
+          <div className="kpis">
+            <Kpi
+              label={`${translate("Sales")} · ${label}`}
+              value={money(c.mtd)}
+              unit="QAR"
+              delta={
+                ch !== null
+                  ? `${ch >= 0 ? "▲" : "▼"} ${fmt(Math.abs(ch), 1)}% ${translate("vs previous month")}`
+                  : c.name
+              }
+              up={ch !== null ? ch >= 0 : undefined}
+            />
+            <Kpi
+              label={translate("Year to date")}
+              value={money(c.ytd)}
+              unit="QAR"
+              delta={ytdShare !== null ? `${fmt(ytdShare, 1)}% ${translate("of top")} ${list.length}` : undefined}
+            />
+            <Suspense fallback={<KpiSkeleton />}>
+              <CustomerArKpi arPromise={arPromise!} language={language} />
+            </Suspense>
+            <Kpi
+              label={translate("Channel")}
+              value={c.category || "—"}
+              delta={c.group || c.id}
+            />
+          </div>
+
+          <div className="split" style={{ alignItems: "start" }}>
+            {/* Left: Searchable Customer Directory */}
+            <Panel
+              title={translate("Customers")}
+              src={`${translate("Top")} ${list.length} / ${fmt(d.customerCount)}`}
+            >
+              <CustomerPicker
+                rows={list.map((x) => ({
+                  id: x.id,
+                  name: x.name,
+                  category: x.category,
+                  mtd: x.mtd,
+                  lastMonth: x.lastMonth,
+                  href: href({ c: x.id, tab: "profile" }),
+                }))}
+                selectedId={c.id}
+                searchPlaceholder={translate("Search customer, ID, channel...")}
+                showAllLabel={translate("Show all")}
+                showLessLabel={translate("Show less")}
+                emptyLabel={translate("No customers match your search.")}
+              />
+            </Panel>
+
+            {/* Right: Selected Customer 360° Workspace */}
+            <div style={{ display: "grid", gap: 16, alignContent: "start", minWidth: 0 }}>
+              <Panel
+                title={`${c.name} · ${translate("Monthly sales")} ${d.year}`}
+                src={<span className="chip plain mono">{c.id}</span>}
+              >
+                <MonthBars series={series} />
+              </Panel>
+
+              <Panel title={`${translate("Brand sales")} · ${label}`} src="QAR">
+                <BrandList brands={c.brands} />
+              </Panel>
+
+              <Suspense fallback={<PanelSkeleton height={160} />}>
+                <ArAgingPanel arPromise={arPromise!} language={language} />
+              </Suspense>
+
+              <Suspense fallback={<PanelSkeleton height={180} />}>
+                <PendingOrdersPanel
+                  arPromise={arPromise!}
+                  customerId={c.id}
+                  customerName={c.name}
+                  pending={pending}
+                  m={m}
+                  rawYear={rawYear}
+                  g={group}
+                  language={language}
+                />
+              </Suspense>
             </div>
-            {!all && list.length > 10 && <Link className="btn sm" href={href({ c: c.id, all: "1" })} style={{ marginTop: 10, display: "inline-block" }}>{translate("Show all")} ({fmt(list.length)})</Link>}
-          </Panel>
-          <Suspense fallback={<PanelSkeleton span={12} height={220} />}>
-            <OutstandingPanel owingPromise={owingPromise} group={group} language={language} />
+          </div>
+        </>
+      )}
+
+      {/* TAB 2: OVERDUE & CREDIT */}
+      {tab === "credit" && (
+        <>
+          <Suspense
+            fallback={
+              <div className="kpis">
+                <KpiSkeleton /><KpiSkeleton /><KpiSkeleton /><KpiSkeleton />
+              </div>
+            }
+          >
+            <CreditKpis owingPromise={owingPromise!} customerCount={d.customerCount} language={language} />
           </Suspense>
-          <Suspense fallback={<PanelSkeleton span={12} height={160} />}>
-            <PendingOrdersPanel arPromise={arPromise} customerId={c.id} customerName={c.name} pending={pending} all={all} m={m} rawYear={rawYear} g={g} language={language} />
+
+          <Suspense fallback={<PanelSkeleton height={320} />}>
+            <OutstandingPanel owingPromise={owingPromise!} group={group} language={language} />
           </Suspense>
-        </div>
-        <div style={{ display: "grid", gap: 16, alignContent: "start", minWidth: 0 }}>
-          <Panel title={c.name} src={<span className="chip plain"><span className="mono">{c.id}</span></span>}>
-            <div className="kpis">
-              <Kpi label={`${translate("Sales")} ${label}`} value={fmt(c.mtd)} delta={`${ch >= 0 ? "▲" : "▼"} ${fmt(Math.abs(ch), 1)}% ${translate("vs previous month")}`} up={ch >= 0} />
-              <Kpi label={translate("Year to date")} value={fmt(c.ytd)} />
-              <Kpi label={translate("Channel")} value={c.category || "—"} delta={c.group || undefined} up />
-            </div>
-          </Panel>
-          <Panel title={`${translate("Brand sales")} · ${label}`}><BrandList brands={c.brands} /></Panel>
-          <Panel title={`${translate("Monthly sales")} ${d.year}`} src="QAR"><MonthBars series={series} /></Panel>
-          <Suspense fallback={<PanelSkeleton span={12} height={120} />}>
-            <ArAgingPanel arPromise={arPromise} language={language} />
-          </Suspense>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </>
   );
 }

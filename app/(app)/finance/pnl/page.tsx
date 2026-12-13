@@ -200,7 +200,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   );
 
   return (
-    <div className="c12" style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
       {/* Executive Toolbar */}
       <div className="bank-toolbar">
         <div className="bank-toolbar-left">
@@ -412,7 +412,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
       {/* TAB 2: BY ACCOUNT */}
       {tab === "accounts" && (
         <Panel
-          span={12}
           title={`${name} · ${translate("By account")} ${picked}`}
           src={translate("Revenue positive, costs negative · QAR")}
         >
@@ -423,7 +422,6 @@ async function Content({ searchParams }: { searchParams: Params }) {
       {/* TAB 3: BY COMPANY */}
       {tab === "companies" && (
         <Panel
-          span={12}
           title={`${translate("P&L by company")} · ${picked}`}
           src={translate("Click a company to inspect its monthly P&L")}
         >

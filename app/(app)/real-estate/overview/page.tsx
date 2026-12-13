@@ -1,9 +1,9 @@
 import { requireUser } from "@/lib/guard";
 import { SECTOR } from "@/lib/org";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { fmt, MONTHS, sum } from "@/lib/format";
+import { fmt, MONTHS, money, pct, sum } from "@/lib/format";
 import { link } from "@/lib/url";
 import { currentCalendarPeriod } from "@/lib/period-calc";
 import { translator } from "@/lib/i18n";
@@ -11,245 +11,484 @@ import { getLanguage } from "@/lib/language";
 import { keyFor, report, years, loadReports } from "@/lib/reports";
 import { listCompanies } from "@/lib/companies";
 import { listPropertyTypes } from "@/lib/property-types";
+import { listTenancies, summarizeTenancy } from "@/lib/tenancy";
 import { YearSelect } from "@/components/YearSelect";
-import { Panel } from "@/components/ui";
+import { CompareChart } from "@/components/charts";
+import { HBars, Kpi, Panel } from "@/components/ui";
 import { TenancyPanels } from "@/components/TenancyPanels";
-import { PageSkeleton } from "@/components/PageSkeleton";
+import { PageSkeleton, PanelSkeleton } from "@/components/PageSkeleton";
 
 export const metadata = { title: "Real Estate overview · One Transind" };
-type Params = Promise<{ year?: string }>;
 
-// One colour per cost group, cycled when there are more groups than colours.
-const SEG = ["var(--brand)", "var(--cyan)", "var(--warn)", "var(--good)", "var(--accent)", "var(--series-2)"];
-const pct = (v: number, max: number) => `${Math.min(100, Math.max(0, max ? (v / max) * 100 : 0))}%`;
+type Params = Promise<{ year?: string; tab?: string }>;
+const TABS = [
+  ["overview", "Overview"],
+  ["tenancy", "Occupancy & leases"],
+  ["pnl", "Property P&L"],
+] as const;
 
 export default function Page({ searchParams }: { searchParams: Params }) {
-  return <Suspense fallback={<PageSkeleton kpis={4} hasFilters panels={2} />}><Content searchParams={searchParams} /></Suspense>;
+  return (
+    <Suspense fallback={<PageSkeleton kpis={5} hasFilters panels={2} />}>
+      <Content searchParams={searchParams} />
+    </Suspense>
+  );
 }
-
-/** Change vs the previous year as a pill; `costLike` flips the colour so a rise reads as bad. */
-function Change({ cur, prev, vs, costLike }: { cur: number; prev: number; vs: string; costLike?: boolean }) {
-  if (!prev) return null;
-  const c = ((cur - prev) / Math.abs(prev)) * 100;
-  const good = costLike ? c <= 0 : c >= 0;
-  return <span className={`dp num ${good ? "up" : "down"}`}>{c >= 0 ? "▲" : "▼"} {fmt(Math.abs(c), 1)}% {vs}</span>;
-}
-
-const Card = ({ label, value, neg, hl, children }: { label: string; value: string; neg?: boolean; hl?: boolean; children?: ReactNode }) => (
-  <div className={`kpi${hl ? " hl" : ""}`}>
-    <span className="l">{label}</span>
-    <span className={`v num${neg ? " down" : ""}`}>{value}</span>
-    {children}
-  </div>
-);
 
 async function Content({ searchParams }: { searchParams: Params }) {
-  await connection(); // the P&L files can change when a statement is uploaded
+  await connection();
   await requireUser("real-estate");
   const translate = translator(await getLanguage());
-  const [reports, { year }, companies, types] = await Promise.all([loadReports(), searchParams, listCompanies("", SECTOR.realEstate), listPropertyTypes()]);
+  const [reports, params, companies, types, tenancies] = await Promise.all([
+    loadReports(),
+    searchParams,
+    listCompanies("", SECTOR.realEstate),
+    listPropertyTypes(),
+    listTenancies().catch(() => []),
+  ]);
+
   const withData = companies.filter((c) => c.active && !c.hidden && years(reports, keyFor(c)).length);
   const currentYear = currentCalendarPeriod().year;
   const dataYears = [...new Set(withData.flatMap((c) => years(reports, keyFor(c))))].sort((a, b) => a - b);
   const ys = dataYears.length ? [...new Set([...dataYears, currentYear])].sort((a, b) => a - b) : [];
-  const tabs = (
-    <nav className="tabs seg" aria-label="Real estate views">
-      <Link href="/real-estate/overview" aria-pressed>{translate("Overview")}</Link>
-      <Link href="/real-estate/details" aria-pressed={false}>{translate("Details")}</Link>
-    </nav>
-  );
-  if (!ys.length) return <div className="reo"><div className="reo-bar">{tabs}</div><p className="empty">No P&amp;L data uploaded for any real-estate company yet.</p></div>;
-  const cur = year && ys.includes(+year) ? +year : currentYear;
+  const tab = TABS.find(([k]) => k === params.tab)?.[0] ?? "overview";
+
+  if (!ys.length) {
+    return (
+      <>
+        <div className="bank-toolbar">
+          <div className="bank-toolbar-left">
+            <Link href="/real-estate/details" className="btn" style={{ textDecoration: "none" }}>
+              {translate("Details →")}
+            </Link>
+          </div>
+        </div>
+        <p className="empty">{translate("No P&L data uploaded for any real-estate company yet.")}</p>
+      </>
+    );
+  }
+
+  const cur = params.year && ys.includes(+params.year) ? +params.year : currentYear;
   const names = new Map(types);
   const prevYear = cur - 1;
-  // Per company: a company missing this year's P&L, or uploading revenue only, must not skew totals, margins or the year-on-year change.
-  // A month with no P&L revenue falls back to the company's daily sales report, so a late P&L upload doesn't show as a drop. Only finished months: the current month is part-loaded.
   const { month: currentMonth } = currentCalendarPeriod();
-  const fromSales = new Set<number>();
+
   const withSales = (c: { id: number }, y: number) => {
-    const key = keyFor(c), rep = report(reports, y, key), sales = report(reports, y, key, reports.rows.get(`${key}|sales`) ?? []).revenue;
-    // Only trust the fallback when, in months that have both, the two sources agree within 15% (a company whose P&L books a different amount than its sales would show false jumps).
+    const key = keyFor(c);
+    const rep = report(reports, y, key);
+    const sales = report(reports, y, key, reports.rows.get(`${key}|sales`) ?? []).revenue;
     const both = rep.revenue.map((v, i) => i).filter((i) => rep.revenue[i] && sales[i]);
-    const pnlBoth = sum(both.map((i) => rep.revenue[i])), salesBoth = sum(both.map((i) => sales[i]));
+    const pnlBoth = sum(both.map((i) => rep.revenue[i]));
+    const salesBoth = sum(both.map((i) => sales[i]));
     const agrees = both.length > 0 && Math.abs(salesBoth - pnlBoth) <= 0.15 * Math.abs(pnlBoth);
     const revenue = rep.revenue.map((v, i) => {
       if (!agrees || v || !sales[i] || y > currentYear || (y === currentYear && i >= currentMonth)) return v;
-      if (y === cur) fromSales.add(i);
       return sales[i];
     });
     return { ...rep, revenue, net: revenue.map((v, i) => v - rep.totalCost[i]) };
   };
-  const per = withData.filter((c) => years(reports, keyFor(c)).includes(cur)).map((c) => ({ c, r: withSales(c, cur), p: withSales(c, prevYear) }))
+
+  const per = withData
+    .filter((c) => years(reports, keyFor(c)).includes(cur))
+    .map((c) => ({ c, r: withSales(c, cur), p: withSales(c, prevYear) }))
     .map((x) => ({ ...x, costed: sum(x.r.totalCost) !== 0 }));
-  const missing = withData.filter((c) => !per.some((x) => x.c === c)).map((c) => c.name);
-  const revenueOnly = per.filter((x) => !x.costed).map((x) => x.c.name);
-  // Cost, net and margin need every property's costs: a partial total would read as the whole portfolio's result.
-  const complete = !missing.length && !revenueOnly.length;
-  // Compare against the same months last year: the current year is usually only partly loaded.
+
   const upto = Math.max(1, ...per.flatMap((x) => x.r.revenue.map((v, i) => (v ? i + 1 : 0))));
   const ytd = (a: number[]) => sum(a.slice(0, upto));
   const vsLabel = upto < 12 ? `${MONTHS[0]}–${MONTHS[upto - 1]} ${prevYear}` : String(prevYear);
+
+  // Group by property type
   const groups = new Map<string, typeof per>();
   for (const x of per) groups.set(x.c.property_type, [...(groups.get(x.c.property_type) ?? []), x]);
-  const allRows = [...groups].map(([t, xs]) => {
-    const cx = xs.filter((x) => x.costed);
-    const revenue = sum(xs.map((x) => sum(x.r.revenue))), cRevenue = sum(cx.map((x) => sum(x.r.revenue))), cost = sum(cx.map((x) => sum(x.r.totalCost))), net = cRevenue - cost;
-    const costGroups = new Map<string, number>();
-    for (const x of cx) for (const [l, d] of x.r.costGroups) costGroups.set(l, (costGroups.get(l) ?? 0) + sum(d));
-    // shortcut: a type that has costs but no revenue at all counts as overhead; upgrade to an explicit flag on the property type if that guess ever misfires.
-    return { name: names.get(t) ?? translate("Unassigned"), n: xs.length, costed: cx.length, complete: cx.length === xs.length, overhead: revenue === 0 && cost !== 0, revenue, cost, net, margin: cRevenue ? (net / cRevenue) * 100 : 0, costGroups: [...costGroups] };
-  }).sort((a, b) => b.revenue - a.revenue);
-  const rows = allRows.filter((r) => !r.overhead), overheadRows = allRows.filter((r) => r.overhead);
+  const allRows = [...groups]
+    .map(([t, xs]) => {
+      const cx = xs.filter((x) => x.costed);
+      const rev = sum(xs.map((x) => sum(x.r.revenue)));
+      const cRev = sum(cx.map((x) => sum(x.r.revenue)));
+      const cst = sum(cx.map((x) => sum(x.r.totalCost)));
+      const netVal = cRev - cst;
+      const costGroups = new Map<string, number>();
+      for (const x of cx) {
+        for (const [l, d] of x.r.costGroups) costGroups.set(l, (costGroups.get(l) ?? 0) + sum(d));
+      }
+      return {
+        name: names.get(t) ?? translate("Unassigned"),
+        n: xs.length,
+        costed: cx.length,
+        overhead: rev === 0 && cst !== 0,
+        revenue: rev,
+        cost: cst,
+        net: netVal,
+        margin: cRev ? (netVal / cRev) * 100 : 0,
+        costGroups: [...costGroups],
+      };
+    })
+    .sort((a, b) => b.revenue - a.revenue);
+
+  const rows = allRows.filter((r) => !r.overhead);
   const costedPer = per.filter((x) => x.costed);
-  const revenue = sum(rows.map((r) => r.revenue)), cost = sum(allRows.map((r) => r.cost)), cRevenue = sum(costedPer.map((x) => sum(x.r.revenue))), net = cRevenue - cost;
-  // Margin uses only properties that have both revenue and costs, so overhead and revenue-only properties don't distort it.
+  const revenue = sum(rows.map((r) => r.revenue));
+  const cost = sum(allRows.map((r) => r.cost));
+  const cRevenue = sum(costedPer.map((x) => sum(x.r.revenue)));
+  const net = cRevenue - cost;
   const marginPer = costedPer.filter((x) => sum(x.r.revenue) !== 0);
   const marginRevenue = sum(marginPer.map((x) => sum(x.r.revenue)));
-  const margin = marginRevenue ? ((marginRevenue - sum(marginPer.map((x) => sum(x.r.totalCost)))) / marginRevenue) * 100 : 0;
-  const marginNote = `${translate("Margin of")} ${marginPer.length} ${translate("properties with revenue and costs")}`;
-  // Shown on every figure that only covers the companies with costs.
-  const coverage = complete ? null : `${costedPer.length} ${translate("of")} ${per.length} ${translate("companies with costs")}`;
-  const monthly = MONTHS.map((_, i) => ({ cur: sum(per.map((x) => x.r.revenue[i] ?? 0)), prev: sum(per.map((x) => x.p.revenue[i] ?? 0)) }));
-  const monthMax = Math.max(1, ...monthly.flatMap((m) => [m.cur, m.prev]));
-  const byCompany = [...per].sort((a, b) => sum(b.r.revenue) - sum(a.r.revenue)).filter((x) => sum(x.r.revenue));
-  // Growth compares only company-months that have revenue in both years: a month never loaded last year would count as pure growth.
-  const pairs = per.flatMap((x) => x.r.revenue.slice(0, upto).flatMap((v, i) => (v && x.p.revenue[i] ? [{ cur: v, prev: x.p.revenue[i] }] : [])));
-  const likeCurrent = sum(pairs.map((m) => m.cur)), likePrevious = sum(pairs.map((m) => m.prev));
-  const prevCost = sum(costedPer.map((x) => ytd(x.p.totalCost))), prevNet = sum(costedPer.map((x) => ytd(x.p.net)));
-  // Biggest cost groups get their own colour; the rest fold into "Other" so legend colours never repeat.
+  const margin = marginRevenue
+    ? ((marginRevenue - sum(marginPer.map((x) => sum(x.r.totalCost)))) / marginRevenue) * 100
+    : null;
+
+  // Like-for-like YoY revenue growth
+  const pairs = per.flatMap((x) =>
+    x.r.revenue.slice(0, upto).flatMap((v, i) => (v && x.p.revenue[i] ? [{ cur: v, prev: x.p.revenue[i] }] : [])),
+  );
+  const likeCurrent = sum(pairs.map((m) => m.cur));
+  const likePrevious = sum(pairs.map((m) => m.prev));
+  const revYoY = likePrevious > 0 ? pct(likeCurrent, likePrevious) : null;
+  const prevNet = sum(costedPer.map((x) => ytd(x.p.net)));
+  const netYoY = prevNet ? pct(net, prevNet) : null;
+
+  // Monthly revenue series for CompareChart (prevYear + cur)
+  const monthlyPrev = MONTHS.map((_, i) => {
+    const v = sum(per.map((x) => x.p.revenue[i] ?? 0));
+    return v ? v / 1e6 : null;
+  });
+  const monthlyCur = MONTHS.map((_, i) => {
+    const v = sum(per.map((x) => x.r.revenue[i] ?? 0));
+    return v ? v / 1e6 : null;
+  });
+  const hasPrevSeries = monthlyPrev.some((v) => v !== null);
+  const chartYears = hasPrevSeries ? [prevYear, cur] : [cur];
+  const chartSeries = hasPrevSeries ? [monthlyPrev, monthlyCur] : [monthlyCur];
+
+  // Cost structure totals
   const lineTotals = new Map<string, number>();
-  const costRows = allRows.filter((r) => r.costed);
-  for (const r of costRows) for (const [l, v] of r.costGroups) lineTotals.set(l, (lineTotals.get(l) ?? 0) + v);
-  const top = [...lineTotals].sort((a, b) => b[1] - a[1]).map(([l]) => l).slice(0, lineTotals.size > SEG.length ? SEG.length - 1 : SEG.length);
-  const costLines = lineTotals.size > top.length ? [...new Set([...top, "Other"])] : top;
-  const lineOf = (l: string) => (top.includes(l) ? l : "Other");
-  const barMax = Math.max(1, ...rows.flatMap((r) => [r.revenue, r.cost]));
-  const lineShare = (l: string) => {
-    const all = sum([...lineTotals.values()].map((v) => Math.max(0, v)));
-    return all ? (sum([...lineTotals].filter(([k]) => lineOf(k) === l).map(([, v]) => Math.max(0, v))) / all) * 100 : 0;
+  for (const r of allRows.filter((x) => x.costed)) {
+    for (const [l, v] of r.costGroups) {
+      if (v > 0) lineTotals.set(l, (lineTotals.get(l) ?? 0) + v);
+    }
+  }
+  const topCostLines = [...lineTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const totalCostPositive = sum(topCostLines.map(([, v]) => v));
+
+  // Tenancy live KPIs + per-company occupancy lookup
+  const today = new Date().toISOString().slice(0, 10);
+  const hasTenancy = tenancies.length > 0;
+  const occByCompanyId = new Map<number, { occPct: number; total: number; occupied: number; vacant: number }>();
+  let totUnits = 0;
+  let totOccupied = 0;
+  let totVacant = 0;
+  let ending90Count = 0;
+  let ending90Rent = 0;
+  let vacantRent = 0;
+
+  if (hasTenancy) {
+    for (const [companyId, tRows] of Map.groupBy(tenancies, (r) => r.companyId)) {
+      const s = summarizeTenancy(tRows, today);
+      totUnits += s.total;
+      totOccupied += s.occupied;
+      totVacant += s.vacant;
+      const e90 = s.ending.filter((r) => r.daysLeft <= 90);
+      ending90Count += e90.length;
+      ending90Rent += sum(e90.map((r) => r.rent ?? 0));
+      vacantRent += sum(s.vacantUnits.map((r) => r.rent ?? 0));
+      occByCompanyId.set(companyId, {
+        occPct: s.total > 0 ? (s.occupied / s.total) * 100 : 0,
+        total: s.total,
+        occupied: s.occupied,
+        vacant: s.vacant,
+      });
+    }
+  }
+  const portfolioOccPct = totUnits > 0 ? (totOccupied / totUnits) * 100 : null;
+
+  const byCompany = [...per]
+    .sort((a, b) => sum(b.r.revenue) - sum(a.r.revenue))
+    .filter((x) => sum(x.r.revenue) !== 0 || sum(x.r.totalCost) !== 0);
+
+  const occChip = (val: number | undefined) => {
+    if (val === undefined) return <span style={{ color: "var(--muted)" }}>—</span>;
+    const cls = val >= 94 ? "good" : val >= 85 ? "warn" : "bad";
+    return <span className={`chip ${cls} plain num`}>{fmt(val, 1)}%</span>;
   };
+
+  const marginChip = (val: number | null) => {
+    if (val === null) return <span style={{ color: "var(--muted)" }}>—</span>;
+    const cls = val >= 40 ? "good" : val >= 15 ? "warn" : "bad";
+    return <span className={`chip ${cls} plain num`}>{fmt(val, 1)}%</span>;
+  };
+
   const base = "/real-estate/overview";
+  const tabHref = (nextTab: string) => link(base, { year: String(cur), tab: nextTab });
+
   return (
-    <div className="reo">
-      <div className="reo-bar">
-        {tabs}
-        <YearSelect years={ys} value={cur} base={link(base, {})} />
-      </div>
-      <div className="kpis">
-        <Card label={`${translate("Revenue")} ${cur}`} value={`${fmt(revenue / 1e6, 2)} M`} neg={revenue < 0}>
-          <Change cur={likeCurrent} prev={likePrevious} vs={`${translate("vs")} ${vsLabel} (${translate("months with data in both years")})`} />
-        </Card>
-        <Card label={`${translate("Total cost")} ${cur}`} value={costedPer.length ? `${fmt(cost / 1e6, 2)} M` : "–"}>
-          {coverage && costedPer.length > 0 && <small className="note">{coverage}</small>}
-          {costedPer.length > 0 && <Change cur={cost} prev={prevCost} vs={`${translate("vs")} ${vsLabel}`} costLike />}
-        </Card>
-        <Card label={`${translate("Net profit")} ${cur}`} value={costedPer.length ? `${fmt(net / 1e6, 2)} M` : "–"} neg={net < 0} hl>
-          {coverage && costedPer.length > 0 && <small className="note">{coverage}</small>}
-          {costedPer.length > 0 && <Change cur={net} prev={prevNet} vs={`${translate("vs")} ${vsLabel}`} />}
-        </Card>
-        <div className="kpi ring">
-          <svg viewBox="0 0 36 36" role="img" aria-label={marginPer.length ? `Net margin ${fmt(margin, 1)} percent` : "Net margin not available"}>
-            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--panel-2)" strokeWidth="4" />
-            <circle cx="18" cy="18" r="15.9" fill="none" stroke={margin < 0 ? "var(--bad)" : "var(--good)"} strokeWidth="4" strokeLinecap="round"
-              strokeDasharray={`${marginPer.length ? Math.min(100, Math.abs(margin)) : 0} 100`} pathLength={100} transform="rotate(-90 18 18)" />
-          </svg>
-          <div><span className="l">{translate("Net margin")}</span><span className={`v num${margin < 0 ? " down" : ""}`}>{marginPer.length ? `${fmt(margin, 1)}%` : "–"}</span>
-            {marginPer.length > 0 && <small className="note">{marginNote}</small>}</div>
+    <>
+      {/* Executive Toolbar */}
+      <div className="bank-toolbar">
+        <div className="bank-toolbar-left">
+          <nav className="tabs" aria-label={translate("Real estate views")}>
+            {TABS.map(([k, label]) => (
+              <Link key={k} href={tabHref(k)} aria-pressed={tab === k} style={{ textDecoration: "none" }}>
+                {translate(label)}
+              </Link>
+            ))}
+          </nav>
+        </div>
+
+        <div className="bank-toolbar-right">
+          <YearSelect years={ys} value={cur} base={link(base, { tab })} />
+          <Link href="/real-estate/details" className="btn" style={{ textDecoration: "none" }}>
+            {translate("Unit details →")}
+          </Link>
         </div>
       </div>
-      {(missing.length > 0 || revenueOnly.length > 0) && (
-        <p className="note">
-          {missing.length > 0 && <>No {cur} P&amp;L uploaded, left out of every figure: {missing.join(", ")}. </>}
-          {revenueOnly.length > 0 && <>Revenue only, no cost lines: {revenueOnly.join(", ")}. </>}
-          Cost, net profit and margin cover only the companies that have costs. <Link href="/admin/imports">Upload the missing P&amp;L</Link>
-        </p>
-      )}
-      <div className="grid">
-        <Panel span={7} title={translate("Revenue vs cost by property type")}
-          src={<span className="legend"><span><i className="sw rev" />{translate("Revenue")}</span><span><i className="sw cst" />{translate("Cost")}</span><span>· QAR M</span></span>}>
-          <div className="pairs">{rows.map((r) => (
-            <div className="pair" key={r.name}>
-              <div className="nm"><span>{r.name}</span><small className="num">{fmt(r.revenue / 1e6, 2)} / {r.costed ? `${fmt(r.cost / 1e6, 2)}${r.complete ? "" : ` (${translate("partial")})`}` : translate("no cost data")}</small></div>
-              <div className="t" title={`Revenue ${fmt(r.revenue)} QAR`}><b className="rev" style={{ width: pct(r.revenue, barMax) }} /></div>
-              <div className="t" title={`Cost ${fmt(r.cost)} QAR`}><b className="cst" style={{ width: pct(r.cost, barMax), opacity: r.complete ? undefined : 0.55 }} /></div>
-            </div>
-          ))}</div>
-        </Panel>
-        <Panel span={5} title={translate("Where the cost goes")} src={translate("share of total")}>
-          <div className="shares">{costRows.map((r) => {
-            const total = sum(r.costGroups.map(([, v]) => Math.max(0, v)));
-            const parts = costLines.map((l, i) => ({ l, c: SEG[i % SEG.length], v: Math.max(0, sum(r.costGroups.filter(([k]) => lineOf(k) === l).map(([, v]) => v))) })).filter((p) => p.v);
-            const label = parts.map((p) => `${p.l} ${fmt((p.v / total) * 100, 0)}%`).join(", ");
-            return (
-              <div className="share" key={r.name}>
-                <span>{r.name}<small className="note num"> {fmt(total / 1e6, 2)} M{r.complete ? "" : ` · ${translate("partial")}`}</small></span>
-                <div className="stack" role="img" aria-label={`${r.name}: ${label || "no cost"}`}>
-                  {parts.map((p) => <b key={p.l} title={`${p.l}: ${fmt(p.v)} QAR (${fmt((p.v / total) * 100, 1)}%)`} style={{ width: pct(p.v, total), background: p.c }} />)}
-                </div>
-              </div>
-            );
-          })}</div>
-          {costRows.length > 0 && <div className="legend">{costLines.map((l, i) => <span key={l}><i className="sw" style={{ background: SEG[i % SEG.length] }} />{translate(l)} <span className="num">{fmt(lineShare(l), 0)}%</span></span>)}</div>}
-        </Panel>
-        <Panel span={12} title={translate("Comparison")} src={`QAR · ${cur}`}>
-          <div className="tw"><table className="cmp">
-            <thead><tr><th>{translate("Property type")}</th><th className="n">{translate("Companies")}</th><th className="n">{translate("Revenue")}</th><th className="n">{translate("Total cost")}</th><th className="n">{translate("Net")}</th><th className="n">{translate("Margin")}</th></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={r.name} className={i === 0 ? "hl" : undefined}>
-                <td>{r.name}</td><td className="n num">{r.costed < r.n ? `${r.n} (${r.costed} ${translate("with costs")})` : r.n}</td><td className="n num">{fmt(r.revenue)}</td>
-                {r.costed ? <>
-                  <td className="n num">{fmt(r.cost)}</td>
-                  <td className={`n num${r.net < 0 ? " down" : ""}`}>{fmt(r.net)}</td>
-                  <td className="n"><span className={`mg num${r.margin < 0 ? " down" : ""}`}>{fmt(r.margin, 1)}% <i aria-hidden="true"><b style={{ width: pct(Math.abs(r.margin), 100) }} /></i></span></td>
-                </> : <td className="n" colSpan={3}><small className="note">{translate("No cost data")}</small></td>}
-              </tr>
-            ))}
-            {overheadRows.map((r) => (
-              <tr key={r.name}>
-                <td>{r.name} <small className="note">({translate("overhead")})</small></td><td className="n num">{r.n}</td><td className="n num">–</td>
-                <td className="n num">{fmt(r.cost)}</td><td className="n num down">{fmt(-r.cost)}</td><td className="n num">n/a</td>
-              </tr>
-            ))}</tbody>
-            <tfoot><tr>
-              <td>{translate("Total")}</td><td className="n num">{per.length}</td><td className="n num">{fmt(revenue)}</td>
-              {costedPer.length ? <>
-                <td className="n num">{fmt(cost)}</td>
-                <td className={`n num${net < 0 ? " down" : ""}`}>{fmt(net)}</td><td className={`n num${margin < 0 ? " down" : ""}`}>{fmt(margin, 1)}%</td>
-              </> : <td className="n" colSpan={3}>{translate("No cost data")}</td>}
-            </tr>{coverage && <tr><td colSpan={6}><small className="note">{translate("Cost and net cover")} {coverage}. {marginNote}.</small></td></tr>}</tfoot>
-          </table></div>
-        </Panel>
-        <Panel span={7} title={translate("Revenue by company")} src={`QAR · ${cur} ${translate("vs")} ${vsLabel}`}>
-          <div className="tw"><table className="cmp">
-            <thead><tr><th>{translate("Company")}</th><th>{translate("Property type")}</th><th className="n">{translate("Revenue")}</th><th className="n">{translate("Change")}</th><th className="n">{translate("Margin")}</th></tr></thead>
-            <tbody>{byCompany.map((x) => {
-              const rev = sum(x.r.revenue), prev = ytd(x.p.revenue), m = ((rev - sum(x.r.totalCost)) / rev) * 100;
-              return (
-                <tr key={x.c.name}>
-                  <td>{x.c.name}</td><td>{names.get(x.c.property_type) ?? translate("Unassigned")}</td><td className="n num">{fmt(rev)}</td>
-                  <td className={`n num${prev && rev < prev ? " down" : ""}`}>{prev ? `${rev >= prev ? "▲" : "▼"} ${fmt(Math.abs(((rev - prev) / prev) * 100), 1)}%` : "–"}</td>
-                  <td className={`n num${x.costed && m < 0 ? " down" : ""}`}>{x.costed ? `${fmt(m, 1)}%` : "–"}</td>
-                </tr>
-              );
-            })}</tbody>
-          </table></div>
-        </Panel>
-        <Panel span={5} title={translate("Monthly revenue")} src={<span className="legend"><span><i className="sw" style={{ background: "var(--brand)" }} />{cur}</span><span><i className="sw" style={{ background: "var(--series-2)" }} />{prevYear}</span></span>}>
-          <div role="img" aria-label={`Monthly revenue ${cur} against ${prevYear}`} style={{ display: "grid", gridTemplateColumns: "repeat(12, 1fr)", gap: 6, height: 180, alignItems: "end" }}>
-            {monthly.map((m, i) => (
-              <div key={MONTHS[i]} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: 2, width: "100%", flex: 1 }}>
-                  <b title={`${MONTHS[i]} ${cur}: ${fmt(m.cur)} QAR`} style={{ flex: 1, height: pct(m.cur, monthMax), background: "var(--brand)", borderRadius: 2 }} />
-                  <b title={`${MONTHS[i]} ${prevYear}: ${fmt(m.prev)} QAR`} style={{ flex: 1, height: pct(m.prev, monthMax), background: "var(--series-2)", borderRadius: 2 }} />
-                </div>
-                <small className="note">{MONTHS[i]}{fromSales.has(i) ? "*" : ""}</small>
-              </div>
-            ))}
-          </div>
-          {fromSales.size > 0 && <p className="note">* {translate("Includes daily sales for companies whose P&L is not uploaded yet")}</p>}
-        </Panel>
-        <TenancyPanels />
+
+      {/* 5-Card Real Estate Owner KPI Ribbon */}
+      <div className="kpis">
+        <Kpi
+          label={`${translate("Portfolio revenue")} · ${cur}`}
+          value={`${fmt(revenue / 1e6, 2)} M`}
+          unit="QAR"
+          delta={
+            revYoY !== null
+              ? `${revYoY >= 0 ? "▲" : "▼"} ${fmt(Math.abs(revYoY), 1)}% ${translate("vs")} ${vsLabel}`
+              : `${per.length} ${translate("properties")}`
+          }
+          up={revYoY !== null ? revYoY >= 0 : undefined}
+        />
+        <Kpi
+          label={`${translate("Net operating income")} · ${cur}`}
+          value={costedPer.length ? `${fmt(net / 1e6, 2)} M` : "—"}
+          unit={costedPer.length ? "QAR" : undefined}
+          delta={
+            margin !== null
+              ? `${fmt(margin, 1)}% ${translate("NOI margin")}${netYoY !== null ? ` · ${netYoY >= 0 ? "▲" : "▼"} ${fmt(Math.abs(netYoY), 1)}%` : ""}`
+              : undefined
+          }
+          up={costedPer.length ? net >= 0 : undefined}
+        />
+        {hasTenancy ? (
+          <>
+            <Kpi
+              label={translate("Portfolio occupancy")}
+              value={portfolioOccPct !== null ? `${fmt(portfolioOccPct, 1)}%` : "—"}
+              delta={`${fmt(totOccupied)} / ${fmt(totUnits)} ${translate("units")} · ${fmt(totVacant)} ${translate("empty")}`}
+              up={portfolioOccPct !== null ? portfolioOccPct >= 90 : undefined}
+              href={tabHref("tenancy")}
+            />
+            <Kpi
+              label={translate("Renewals next 90d")}
+              value={ending90Rent > 0 ? money(ending90Rent) : fmt(ending90Count)}
+              unit={ending90Rent > 0 ? "QAR/mo" : undefined}
+              delta={`${fmt(ending90Count)} ${translate("contracts ending ≤90d")}`}
+              href={tabHref("tenancy")}
+            />
+            <Kpi
+              label={translate("Vacant rent leakage")}
+              value={vacantRent > 0 ? money(vacantRent) : "0"}
+              unit="QAR/mo"
+              delta={`${fmt(totVacant)} ${translate("empty units")}`}
+              up={totVacant === 0}
+              href={tabHref("tenancy")}
+            />
+          </>
+        ) : (
+          <>
+            <Kpi
+              label={`${translate("Total cost")} · ${cur}`}
+              value={costedPer.length ? `${fmt(cost / 1e6, 2)} M` : "—"}
+              unit={costedPer.length ? "QAR" : undefined}
+            />
+            <Kpi
+              label={translate("Net margin")}
+              value={margin !== null ? `${fmt(margin, 1)}%` : "—"}
+              up={margin !== null ? margin >= 25 : undefined}
+            />
+          </>
+        )}
       </div>
-    </div>
+
+      {/* TAB 1: OVERVIEW */}
+      {tab === "overview" && (
+        <div className="grid">
+          <Panel
+            span={7}
+            title={`${translate("Monthly portfolio revenue")} · ${chartYears.join(" / ")}`}
+            src="QAR M"
+          >
+            <CompareChart years={chartYears} series={chartSeries} sel={upto - 1} />
+          </Panel>
+
+          <Panel
+            span={5}
+            title={translate("Revenue & margin by property type")}
+            src={`${cur} · QAR`}
+          >
+            <div style={{ display: "grid", gap: 8 }}>
+              {rows.map((r) => {
+                const shareVal = revenue > 0 ? (r.revenue / revenue) * 100 : 0;
+                return (
+                  <div key={r.name} className="bank-util-row" style={{ padding: "2px 0" }}>
+                    <div className="bank-util-head">
+                      <span style={{ fontWeight: 600, color: "var(--ink)" }}>
+                        {r.name}{" "}
+                        <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: 11.5 }}>({r.n})</span>
+                      </span>
+                      <span className="num" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span>{money(r.revenue)}</span>
+                        {r.costed > 0 && (
+                          <span className="up" style={{ fontSize: 11.5 }}>
+                            ({fmt(r.margin, 0)}% NOI)
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="bank-util-track">
+                      <div className="bank-util-fill" style={{ width: `${Math.max(2, shareVal)}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {margin !== null && (
+              <div className="bank-contingent" style={{ fontSize: 12 }}>
+                <span style={{ color: "var(--muted)" }}>{translate("Portfolio NOI margin")}</span>
+                <strong className={`num ${margin >= 0 ? "up" : "down"}`}>
+                  {fmt(margin, 1)}% ({money(net)} QAR)
+                </strong>
+              </div>
+            )}
+          </Panel>
+
+          <Panel span={12} title={`${translate("Property performance scorecard")} · ${cur}`} src="QAR">
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{translate("Property")}</th>
+                    <th>{translate("Type")}</th>
+                    {hasTenancy && <th className="n">{translate("Occupancy")}</th>}
+                    <th className="n">{translate("Revenue")}</th>
+                    <th className="n">{translate("Operating cost")}</th>
+                    <th className="n">{translate("Net (NOI)")}</th>
+                    <th className="n">{translate("NOI margin")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byCompany.map((x) => {
+                    const rRev = sum(x.r.revenue);
+                    const rCost = sum(x.r.totalCost);
+                    const rNet = rRev - rCost;
+                    const rMgn = x.costed && rRev > 0 ? (rNet / rRev) * 100 : null;
+                    const occ = occByCompanyId.get(x.c.id);
+                    return (
+                      <tr key={x.c.id}>
+                        <td style={{ fontWeight: 600, color: "var(--ink)" }}>{x.c.name}</td>
+                        <td style={{ color: "var(--muted)" }}>{names.get(x.c.property_type) ?? "—"}</td>
+                        {hasTenancy && <td className="n">{occChip(occ?.occPct)}</td>}
+                        <td className="n num" style={{ fontWeight: 600, color: "var(--ink)" }}>{fmt(rRev)}</td>
+                        <td className="n num" style={{ color: "var(--muted)" }}>{x.costed ? fmt(rCost) : "—"}</td>
+                        <td className={`n num${x.costed ? (rNet < 0 ? " down" : " up") : ""}`} style={{ fontWeight: 600 }}>
+                          {x.costed ? fmt(rNet) : "—"}
+                        </td>
+                        <td className="n">{marginChip(rMgn)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                {byCompany.length > 1 && (
+                  <tfoot>
+                    <tr>
+                      <td colSpan={2}>{translate("Portfolio total")} ({byCompany.length})</td>
+                      {hasTenancy && <td className="n">{occChip(portfolioOccPct ?? undefined)}</td>}
+                      <td className="n num">{fmt(revenue)}</td>
+                      <td className="n num">{costedPer.length ? fmt(cost) : "—"}</td>
+                      <td className={`n num${costedPer.length ? (net < 0 ? " down" : " up") : ""}`}>
+                        {costedPer.length ? fmt(net) : "—"}
+                      </td>
+                      <td className="n">{marginChip(margin)}</td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {/* TAB 2: OCCUPANCY & LEASES */}
+      {tab === "tenancy" && (
+        <div className="grid">
+          <Suspense fallback={<PanelSkeleton span={12} height={280} />}>
+            <TenancyPanels />
+          </Suspense>
+        </div>
+      )}
+
+      {/* TAB 3: PROPERTY P&L */}
+      {tab === "pnl" && (
+        <div className="grid">
+          <Panel
+            span={5}
+            title={translate("Operating cost structure")}
+            src={`${cur} · QAR`}
+          >
+            {topCostLines.length > 0 ? (
+              <HBars
+                rows={topCostLines.map(([label, val]) => ({
+                  l: label,
+                  v: val,
+                  after: totalCostPositive > 0 ? `${fmt((val / totalCostPositive) * 100, 1)}%` : undefined,
+                }))}
+                unit=" QAR"
+              />
+            ) : (
+              <p className="empty">{translate("No cost breakdown available for")} {cur}.</p>
+            )}
+          </Panel>
+
+          <Panel
+            span={7}
+            title={`${translate("YoY comparison by property")} · ${cur} ${translate("vs")} ${prevYear}`}
+            src="QAR"
+          >
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{translate("Property")}</th>
+                    <th className="n">{cur} {translate("Rev")}</th>
+                    <th className="n">{prevYear} {translate("Rev")}</th>
+                    <th className="n">{translate("YoY")}</th>
+                    <th className="n">{cur} {translate("NOI")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byCompany.map((x) => {
+                    const rCur = ytd(x.r.revenue);
+                    const rPrev = ytd(x.p.revenue);
+                    const rYoY = rPrev > 0 ? pct(rCur, rPrev) : null;
+                    const rNet = sum(x.r.revenue) - sum(x.r.totalCost);
+                    return (
+                      <tr key={x.c.id}>
+                        <td style={{ fontWeight: 600, color: "var(--ink)" }}>{x.c.name}</td>
+                        <td className="n num" style={{ fontWeight: 600 }}>{fmt(rCur)}</td>
+                        <td className="n num" style={{ color: "var(--muted)" }}>{rPrev ? fmt(rPrev) : "—"}</td>
+                        <td className={`n num${rYoY !== null ? (rYoY >= 0 ? " up" : " down") : ""}`}>
+                          {rYoY === null ? "—" : `${rYoY >= 0 ? "▲" : "▼"} ${fmt(Math.abs(rYoY), 1)}%`}
+                        </td>
+                        <td className={`n num${x.costed ? (rNet < 0 ? " down" : " up") : ""}`} style={{ fontWeight: 600 }}>
+                          {x.costed ? fmt(rNet) : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
+      )}
+    </>
   );
 }

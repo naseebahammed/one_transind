@@ -11,7 +11,7 @@ export function CompanySelect({ companies, value, base, allLabel, param = "compa
       <select
         value={value ?? ""}
         onChange={(e) => {
-          const next = `${base}${base.includes("?") ? "&" : "?"}${param}=${e.target.value}`;
+          const next = `${base}${base.includes("?") ? "&" : "?"}${param}=${encodeURIComponent(e.target.value)}`;
           startTransition(() => router.push(next));
         }}
       >

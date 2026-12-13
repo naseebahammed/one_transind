@@ -39,7 +39,14 @@ export const Kpi = ({
         {value}
         {unit && <span className="kpi-unit">{unit}</span>}
       </span>
-      {delta && <span className={`d ${up ? "up" : "down"}`}>{delta}</span>}
+      {delta && (
+        <span
+          className={up === undefined ? "d" : `d ${up ? "up" : "down"}`}
+          style={up === undefined ? { color: "var(--muted)" } : undefined}
+        >
+          {delta}
+        </span>
+      )}
       {spark && <Spark data={spark} />}
     </>
   );

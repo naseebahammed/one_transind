@@ -300,6 +300,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   const bankPromise = latestBankPosition();
   const apPromise = latestSupplierAgeing();
   const arPromise = getCombinedReceivables({ overdueLimit: 25 });
+  for (const promise of [bankPromise, apPromise, arPromise]) promise.catch(() => {});
 
   const [language, reports, { company, year, m, more }, allCompanies] = await Promise.all([
     getLanguage(),
