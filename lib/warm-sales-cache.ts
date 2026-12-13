@@ -106,7 +106,8 @@ export async function warmSalesCache(): Promise<WarmCacheResult> {
 
     // Posted + finalized DO queries (/sales and /trading default views)
     () => getMonthly([], true),
-    () => getSalesSectors(false),
+    () => getSalesSectors(), // the /sales page calls it with no argument
+    () => getSalesSectors(false), // lib/sales-indicators.ts passes false explicitly
     () => getSalesSectors(true),
     () => getDrill(now.month, "p", [], [], now.year, true),
     () => getDrill(now.month, "c", [], [], now.year, true),
@@ -130,8 +131,8 @@ export async function warmSalesCache(): Promise<WarmCacheResult> {
     () => getDrill(overview.month, "p", []),
     () => getRoutes(overview.month),
     () => getOverviewBrands(),
-    () => getGroupErpReceivables(),
-    () => getOutstandingByCustomer(),
+    () => getGroupErpReceivables(25), // same argument the dashboard passes, so the cache key matches
+    () => getOutstandingByCustomer(50, undefined), // same as the customers page with no group chosen
     ...(!samePeriod
       ? [
           () => getDrill(overview.month, "p", [], [], overview.year, true),
