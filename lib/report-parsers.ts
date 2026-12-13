@@ -100,14 +100,16 @@ type PnlLine = { year: number; month: number; main: string; line: string; value:
 
 const MONTH_WORD = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const SINGLE_MONTH_HEADER_RE = new RegExp(`^(${MONTH_WORD})(?:[\\s/-]+(\\d{2}|\\d{4}))?$`, "i");
-const COMBINED_MONTH_HEADER_RE = new RegExp(`^${MONTH_WORD}\\s*(?:[-/&]|to)\\s*${MONTH_WORD}(?:[\\s/-]+(?:\\d{2}|\\d{4}))?$`, "i");
+// A misspelt month with a year ("Aprl -2026", "Sepember 2026") counts by its first three letters; the year keeps words like "Market" out.
+const MISSPELT_MONTH_HEADER_RE = /^([a-z]{3})[a-z]*\.?[\s/-]+(\d{2}|\d{4})$/i;
+const COMBINED_MONTH_HEADER_RE =new RegExp(`^${MONTH_WORD}\\s*(?:[-/&]|to)\\s*${MONTH_WORD}(?:[\\s/-]+(?:\\d{2}|\\d{4}))?$`, "i");
 
 const isFormulaCell = (v: ExcelJS.CellValue) => typeof v === "object" && v !== null && ("formula" in v || "sharedFormula" in v);
 
 /** P&L figures from the first visible sheet with month columns (the workbook can carry hidden prior-year sheets first). Only months holding a non-zero figure are returned, so an empty or all-zero column leaves that month on file untouched. */
 export function pnlFromWorkbook(wb: ExcelJS.Workbook, formYear: number): { error: string } | { rows: PnlLine[] } {
   const colMonth = new Map<number, number>(), colYear = new Map<number, number>();
-  let headerError = "";
+  let headerError = "", firstHeaderError = "";
   const ws = wb.worksheets.find((w) => {
     if (w.state !== "visible") return false;
     colMonth.clear(); colYear.clear(); headerError = "";
@@ -115,13 +117,16 @@ export function pnlFromWorkbook(wb: ExcelJS.Workbook, formYear: number): { error
     // Month columns are found by header text (e.g. "Jul-25", "Aug-2025"), not by a fixed position.
     for (let i = 1; i <= 2; i++) {
       w.getRow(i).eachCell({ includeEmpty: false }, (cell, col) => {
-        const t = String(cell.text ?? "").replace(/\s+/g, " ").trim();
+        const raw = cell.value, value = typeof raw === "object" && raw !== null && "result" in raw ? raw.result : raw;
+        // A heading typed as an Excel date (shown as "Jan-26") holds a day of that month: read it as "Jan-2026".
+        const iso = value instanceof Date ? cellDate(value, `Column ${col} heading`) : null;
+        const t = iso ? `${MONTHS[+iso.slice(5, 7) - 1]}-${iso.slice(0, 4)}` : String(cell.text ?? "").replace(/\s+/g, " ").trim();
         if (!t || /\b(?:total|ytd)\b/i.test(t)) return;
         if (COMBINED_MONTH_HEADER_RE.test(t)) {
           headerError ||= `Column "${t}" combines multiple months in one column. Split each month into its own column before uploading.`;
           return;
         }
-        const single = t.match(SINGLE_MONTH_HEADER_RE);
+        const single = t.match(SINGLE_MONTH_HEADER_RE) ?? t.match(MISSPELT_MONTH_HEADER_RE);
         if (!single) return;
         const mi = MONTHS.findIndex((x) => x.toLowerCase() === single[1].slice(0, 3).toLowerCase());
         if (mi < 0) return;
@@ -137,10 +142,11 @@ export function pnlFromWorkbook(wb: ExcelJS.Workbook, formYear: number): { error
         colYear.set(col, year);
       });
     }
-    if (headerError && (colMonth.size > 0 || w.rowCount >= 3)) return true;
+    // A sheet with a bad heading (e.g. last year's "Jun-Jul-2025") is passed over when a later visible sheet reads cleanly.
+    if (headerError && (colMonth.size > 0 || w.rowCount >= 3)) { firstHeaderError ||= headerError; return false; }
     return colMonth.size > 0 && [...colYear.values()].every((y) => y >= 2000 && y <= 2100);
   });
-  if (headerError) return { error: headerError };
+  if (!ws && firstHeaderError) return { error: firstHeaderError };
   if (!ws) return { error: "Could not find month columns with a year in the header (e.g. \"Jul-25\") - or enter the year." };
   const rows: PnlLine[] = [];
   let sawRevenue = false;

@@ -986,10 +986,16 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
       }
     }
 
-    const top15 = owedRows.slice().sort((a, b) => b.owed - a.owed).slice(0, 15);
-    const topChart = {
-      labels: top15.map((r) => r.name.split(" ").slice(0, 3).join(" ")),
-      datasets: [{ label: "Owed (QAR)", data: top15.map((r) => r.owed), backgroundColor: "#2f5fd0" }],
+    const top15Owed = owedRows.slice().sort((a, b) => b.owed - a.owed).slice(0, 15);
+    const topOwedChart = {
+      labels: top15Owed.map((r) => r.name.split(" ").slice(0, 3).join(" ")),
+      datasets: [{ label: "Owed (QAR)", data: top15Owed.map((r) => r.owed), backgroundColor: "#2f5fd0" }],
+    };
+
+    const top15Adv = advRows.slice().sort((a, b) => a.owed - b.owed).slice(0, 15);
+    const topAdvChart = {
+      labels: top15Adv.map((r) => r.name.split(" ").slice(0, 3).join(" ")),
+      datasets: [{ label: "Advance (QAR)", data: top15Adv.map((r) => -r.owed), backgroundColor: "#1f9d55" }],
     };
 
     return {
@@ -1001,7 +1007,8 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
       netPayable: totalOwed - totalAdvances,
       over90,
       over1Yr,
-      topChart,
+      topOwedChart,
+      topAdvChart,
     };
   }, [activeSnap]);
 
@@ -1038,7 +1045,7 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
           },
         ],
       },
-      topChart: snapBase.topChart,
+      topChart: filterMode === "advances" ? snapBase.topAdvChart : snapBase.topOwedChart,
     };
   }, [snapBase, filterMode]);
 
@@ -1090,7 +1097,7 @@ export function SupplierPayablesTab({ payables }: { payables: SupplierPayablesDa
           <ChartCanvas type="bar" data={computed.bucketChart} options={PAYABLES_BUCKET_OPTIONS} />
         </div>
         <div className="card">
-          <h3>Top 15 suppliers by balance owed</h3>
+          <h3>{filterMode === "advances" ? "Top 15 suppliers by advance paid" : "Top 15 suppliers by balance owed"}</h3>
           <ChartCanvas type="bar" data={computed.topChart} options={PAYABLES_TOP_OPTIONS} />
         </div>
       </div>

@@ -146,9 +146,9 @@ export function SalesExpenseTab({ data }: { data: SalesExpenseData }) {
         ]}
       />
 
-      {breakdown === "customer" && (
+      {computed.chart.labels.length > 0 && (
         <div className="card">
-          <h3>Top 15 customers by expense</h3>
+          <h3>{breakdown === "customer" ? "Top 15 customers by expense" : "Top 15 ledger types by expense"}</h3>
           <ChartCanvas type="bar" data={computed.chart} options={TOP_BAR_OPTIONS} />
         </div>
       )}

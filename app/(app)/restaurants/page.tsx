@@ -15,7 +15,7 @@ import { getLanguage } from "@/lib/language";
 import { CompanySelect } from "@/components/CompanySelect";
 import { MonthSelect } from "@/components/MonthSelect";
 import { YearSelect } from "@/components/YearSelect";
-import { DayBars, HBars, Kpi, Panel } from "@/components/ui";
+import { DayBars, HBars, Kpi, MonthBars, Panel } from "@/components/ui";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 export const metadata = { title: "Restaurants · One Transind" };
@@ -147,7 +147,15 @@ async function Content({ searchParams }: { searchParams: Params }) {
           appsMap[app] = (appsMap[app] ?? 0) + value;
         }
       }
-      return { id: b.id, name: b.name, companyId: b.company_id, table: perMonth[0][i], summary, apps: appsMap };
+      return {
+        id: b.id,
+        name: b.name,
+        companyId: b.company_id,
+        table: perMonth[0][i],
+        byMonth: summaries.map((s) => (s.days > 0 ? s.gross : null)),
+        summary,
+        apps: appsMap,
+      };
     });
   };
 
@@ -198,6 +206,20 @@ async function Content({ searchParams }: { searchParams: Params }) {
     .map(([id, value]) => ({ label: companyNames.get(id) ?? "", value }))
     .filter((c) => c.value > 0)
     .sort((x, y) => y.value - x.value);
+
+  const monthlyGrossSeries = (targetYear: number, loaded: typeof current): (number | null)[] =>
+    Array.from({ length: 12 }, (_, mo) => {
+      const receiptVals = loaded.map((b) => b.byMonth[mo] ?? null);
+      if (receiptVals.some((v) => v !== null)) return sum(receiptVals.map((v) => v ?? 0));
+      const cogsVals = allCogsRows
+        .filter((r) => r.year === targetYear && r.month === mo && (!chosenBranch || (r.branch ?? companyNames.get(r.companyId) ?? company.name) === chosenBranch.name))
+        .map((r) => r.grossSales ?? 0);
+      return cogsVals.length ? sum(cogsVals) : null;
+    });
+  const curMonthlySeries = allMonths ? monthlyGrossSeries(year, current) : [];
+  const prevMonthlySeries = allMonths ? monthlyGrossSeries(previous.year, before) : [];
+  const hasCurMonthly = curMonthlySeries.some((v) => v !== null);
+  const hasPrevMonthly = prevMonthlySeries.some((v) => v !== null);
 
   const dailyTotals = (branchesToAdd: typeof current) =>
     (withSales[0]?.table.days ?? []).map((_, i) => {
@@ -397,11 +419,26 @@ async function Content({ searchParams }: { searchParams: Params }) {
         <div className="grid">
           <Panel
             span={7}
-            title={`${translate("Daily gross sales")} · ${mn}`}
-            src={!showLastYearBars ? undefined : `${translate("Shaded")}: ${MONTHS[month]} ${previous.year}`}
+            title={`${translate(allMonths ? "Monthly gross sales" : "Daily gross sales")} · ${mn}`}
+            src={
+              allMonths
+                ? hasPrevMonthly
+                  ? `${previous.year} vs ${year} · QAR`
+                  : "QAR"
+                : !showLastYearBars
+                  ? undefined
+                  : `${translate("Shaded")}: ${MONTHS[month]} ${previous.year}`
+            }
           >
             {allMonths ? (
-              <p className="empty">{translate("Pick a single month to see daily sales.")}</p>
+              !hasCurMonthly ? (
+                <p className="empty">{translate("No daily sales uploaded for")} {mn}.</p>
+              ) : (
+                <MonthBars
+                  series={hasPrevMonthly ? [prevMonthlySeries, curMonthlySeries] : [curMonthlySeries]}
+                  labels={hasPrevMonthly ? [String(previous.year), String(year)] : [String(year)]}
+                />
+              )
             ) : !hasData ? (
               <p className="empty">{translate("No daily sales uploaded for")} {mn}.</p>
             ) : (
@@ -654,13 +691,51 @@ async function Content({ searchParams }: { searchParams: Params }) {
       {/* TAB 3: DAILY REGISTER */}
       {tab === "daily" && (
         <Panel
-          title={`${translate("Daily sales deposit register")} · ${mn}`}
-          src={translate("Most recent day first · QAR")}
+          title={`${translate(allMonths ? "Monthly sales register" : "Daily sales deposit register")} · ${mn}`}
+          src={translate(allMonths ? "Monthly gross sales by branch · QAR" : "Most recent day first · QAR")}
         >
-          {allMonths ? (
-            <p className="empty">{translate("Pick a single month to see daily sales.")}</p>
-          ) : !hasData ? (
+          {!hasData ? (
             <p className="empty">{translate("No daily sales uploaded for")} {mn}.</p>
+          ) : allMonths ? (
+            <div className="tw">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{translate("Month")}</th>
+                    {withSales.map((b) => (
+                      <th key={b.id} className="n">{branchLabel(b.name, b.companyId)}</th>
+                    ))}
+                    <th className="n">{translate("Monthly total")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {MONTH_NAMES.map((name, mo) => {
+                    const values = withSales.map((b) => b.byMonth[mo] ?? null);
+                    const anyValue = values.some((v) => v !== null);
+                    if (!anyValue) return null;
+                    return (
+                      <tr key={name}>
+                        <td style={{ color: "var(--ink)", fontWeight: 500 }}>
+                          {name} {year}
+                        </td>
+                        {values.map((v, k) => (
+                          <td
+                            key={k}
+                            className="n num"
+                            style={{ color: v === null ? "var(--muted)" : undefined }}
+                          >
+                            {v === null ? "—" : fmt(v)}
+                          </td>
+                        ))}
+                        <td className="n num" style={{ fontWeight: 600 }}>
+                          {fmt(sum(values.map((v) => v ?? 0)))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <div className="tw">
               <table>

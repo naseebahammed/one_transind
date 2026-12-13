@@ -1174,14 +1174,14 @@ export async function loadV2SupplierPayablesData(): Promise<SupplierPayablesData
     const parsedRows: SupplierPayableRow[] = (raw.rows ?? []).map((r) => ({
       accountNo: String(r[0] ?? ""),
       name: String(r[1] ?? ""),
-      days1To30: Number(r[2]) || 0,
-      days31To60: Number(r[3]) || 0,
-      days61To90: Number(r[4]) || 0,
-      days91To120: Number(r[5]) || 0,
-      days121To180: Number(r[6]) || 0,
-      days181To360: Number(r[7]) || 0,
-      overOneYear: Number(r[8]) || 0,
-      total: Number(r[9]) || 0,
+      days1To30: Number(r[3]) || 0,
+      days31To60: Number(r[4]) || 0,
+      days61To90: Number(r[5]) || 0,
+      days91To120: Number(r[6]) || 0,
+      days121To180: Number(r[7]) || 0,
+      days181To360: Number(r[8]) || 0,
+      overOneYear: Number(r[9]) || 0,
+      total: Number(r[10]) || 0,
     }));
     const asOf = raw.date ?? null;
     return {

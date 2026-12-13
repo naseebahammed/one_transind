@@ -352,6 +352,20 @@ test("pnlFromWorkbook rejects combined multi-month headers, ignores YTD/Total su
   assert.ok("error" in r3 && /Duplicate column/.test(r3.error));
 });
 
+test("pnlFromWorkbook reads date-typed and misspelt month headings, and passes over a sheet with a bad heading", async () => {
+  const dated = await xlsx([["Main account", null, null, "Account", "Dec-2025", new Date(Date.UTC(2026, 0, 1)), "Aprl -2026"], [null], ["REVENUE", null, null, "Room Rent", 1, 2, 3]]);
+  const r1 = pnlFromWorkbook(dated, 0);
+  assert.ok("rows" in r1);
+  assert.deepEqual(r1.rows.map((r) => [r.year, r.month, r.value]), [[2025, 11, 1], [2026, 0, 2], [2026, 3, 3]]);
+
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet("P&L 2025").addRows([["Main account", null, null, "Account", "Jun-Jul-2025"], [null], ["REVENUE", null, null, "Room Rent", 100]]);
+  wb.addWorksheet("P&L 2026").addRows([["Main account", null, null, "Account", "Nov 2026"], [null], ["REVENUE", null, null, "Room Rent", 500]]);
+  const r2 = pnlFromWorkbook(await readWorkbook(Buffer.from(await wb.xlsx.writeBuffer() as ArrayBuffer)), 0);
+  assert.ok("rows" in r2);
+  assert.deepEqual(r2.rows.map((r) => [r.year, r.month, r.value]), [[2026, 10, 500]]);
+});
+
 test("receiptsFromWorkbook rescues unformatted Excel serial dates mid-month and normalizes singular Bank Deposit headers", () => {
   const wb = new ExcelJS.Workbook();
   const ws = depositSheet(wb, "October 2026", "2026-10", [[10, 5, 10], [20, 5, 20], [30, 5, 30]]);
