@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fullyLoadedMessages, mailSkipReason } from "./mail-skip.ts";
+import { fullyLoadedMessages, isTransientMailError, mailSkipReason } from "./mail-skip.ts";
 
 const limit = 7 * 1024 * 1024;
 
@@ -25,4 +25,12 @@ test("a mail is marked read only when every attachment was loaded", () => {
     { messageId: "b", loaded: true }, { messageId: "b", loaded: false },
     { messageId: "c", loaded: false },
   ]), ["a"]);
+});
+
+test("network hiccups are retried, bad files are not", () => {
+  assert.equal(isTransientMailError(new TypeError("fetch failed")), true);
+  assert.equal(isTransientMailError(Object.assign(new Error("x"), { cause: { code: "ECONNRESET" } })), true);
+  assert.equal(isTransientMailError(new Error("Mail request failed (503): busy")), true);
+  assert.equal(isTransientMailError(new Error("Mail request failed (404): gone")), false);
+  assert.equal(isTransientMailError(new Error("This file is headed \"X\", not West Bay.")), false);
 });

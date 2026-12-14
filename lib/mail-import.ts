@@ -5,7 +5,7 @@ import { MAX_UPLOAD_BYTES } from "@/lib/company-template";
 import { addLog, q, q1 } from "@/lib/db";
 import { downloadAttachment, listAttachments, markMessageRead } from "@/lib/mail-graph";
 import { pickCompany, rulesFor } from "@/lib/mail-rules";
-import { fullyLoadedMessages, mailSkipReason } from "@/lib/mail-skip";
+import { fullyLoadedMessages, isTransientMailError, mailSkipReason } from "@/lib/mail-skip";
 import { legacyXlsToXlsx } from "@/lib/pos-file";
 import { loadSalonPdf } from "@/lib/pos-pdf-load";
 import { loadFleetExpenseFile } from "@/lib/fleet-expense-records";
@@ -78,10 +78,15 @@ export async function runMailImport(apply: boolean): Promise<MailImportLine[]> {
           line("loaded", ok);
           outcomes.push({ messageId: attachment.messageId, loaded: true });
         } catch (error) {
-          await recordRejected(upload, (error as Error).message);
+          if (!isTransientMailError(error)) await recordRejected(upload, (error as Error).message);
           throw error;
         }
       } catch (error) {
+        if (isTransientMailError(error)) { // nothing is recorded, so the next run (the 5-minute timer or the API) retries it
+          line("failed", `${(error as Error).message}: network problem, will retry on the next run`);
+          outcomes.push({ messageId: attachment.messageId, loaded: false });
+          continue;
+        }
         await addLog(`Mail import rejected: ${rule.name} (${attachment.name})`, false, 0);
         await record(false, (error as Error).message);
         line("failed", (error as Error).message);

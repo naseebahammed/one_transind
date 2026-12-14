@@ -13,3 +13,10 @@ export function fullyLoadedMessages(outcomes: { messageId: string; loaded: boole
   const unhandled = new Set(outcomes.filter((o) => !o.loaded).map((o) => o.messageId));
   return [...new Set(outcomes.map((o) => o.messageId))].filter((id) => !unhandled.has(id));
 }
+
+/** A network or server hiccup (not a bad file): the import is not recorded as failed, so the next run tries it again. */
+export function isTransientMailError(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: string } })?.cause;
+  const text = `${(error as Error)?.message ?? ""} ${cause?.code ?? ""}`;
+  return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR|socket hang up|Connection terminated|Mail request failed \((408|429|5\d\d)\)|aborted due to timeout/i.test(text);
+}
