@@ -43,6 +43,12 @@ test("each daily sales deposit book goes to exactly one branch rule", () => {
   assert.deepEqual(names("07 Burgerstop Musherib l Daily Sales Deposit NOV 2026.xlsx"), ["Deposit: Burger Stop Musherib"]);
 });
 
+test("a Westbay mail titled MS QATAR SPORTS CLUB DAILY SALES REPORT loads its .xlsx whatever the file is called, never the POS .xls files", () => {
+  const subject = "MS QATAR SPORTS CLUB DAILY SALES REPORT";
+  assert.deepEqual(rulesFor("Mr Shawarma Qatar Sports Club Dec 2026.xlsx", "naseeb@transindgroup.com", subject).map((r) => r.name), ["Deposit: Mr. Shawarma Westbay"]);
+  assert.deepEqual(rulesFor("MS QSC SALES REPORT DEC 13.xls", "naseeb@transindgroup.com", subject), []);
+});
+
 test("the Gharafa, Abu Hamour and Burger Stop Gharafa deposit books are not mistaken for Westbay", () => {
   const names = (file: string) => rulesFor(file, "naseeb@transindgroup.com").map((rule) => rule.name);
   assert.deepEqual(names("05 MSG New Mr Shawarma l Daily Sales Deposit November 2026.xlsx"), ["Deposit: Mr. Shawarma Gharafa"]);
