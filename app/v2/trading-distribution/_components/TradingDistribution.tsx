@@ -342,9 +342,8 @@ export function TradingDistribution() {
               </button>
             );
           })}
-          <Link href="/v2/pnl">
+          <Link href="/v2/pnl-trading">
             <span>P&amp;L</span>
-            <span className="v2td-cat-count">2</span>
           </Link>
         </nav>
 

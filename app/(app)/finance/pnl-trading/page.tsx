@@ -1,4 +1,7 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
+import { loadTradingMonths } from "@/lib/trading-pnl";
+import { currentCalendarPeriod } from "@/lib/period-calc";
 import { requireUser } from "@/lib/guard";
 import { TradingDashboard } from "@/components/TradingDashboard";
 import { PageSkeleton } from "@/components/PageSkeleton";
@@ -10,6 +13,7 @@ export default function Page() {
 }
 
 async function Content() {
+  await connection();
   await requireUser("finance");
-  return <TradingDashboard />;
+  return <TradingDashboard months={await loadTradingMonths(currentCalendarPeriod().year)} />;
 }

@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { tradingFindings, tradingMonths, tradingPnl, tradingSuppliers } from "@/lib/trading-dashboard-data";
+import { tradingFindings, tradingSuppliers } from "@/lib/trading-dashboard-data";
+import type { TradingMonth } from "@/lib/trading-pnl";
 
 // Standalone design: its own colours and styles, not tied to the app theme. Every rule is scoped under .tdash.
 const STYLE = `
@@ -28,19 +29,17 @@ const STYLE = `
 .tdash .tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:12px;box-shadow:0 4px 14px #0003;z-index:9;white-space:pre}
 `;
 
-type Month = (typeof tradingMonths)[number];
+type Month = TradingMonth;
 type Series = { name: string; values: number[]; color: string };
 type Tip = { x: number; y: number; text: string } | null;
-const months = tradingMonths;
 const whole = (value: number) => Math.round(value).toLocaleString("en-US");
 const millions = (value: number) => `${(value / 1e6).toFixed(2)}M`;
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const signed = (value: number) => `${value >= 0 ? "+" : ""}${whole(value)}`;
 const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
-const column = (pick: (m: Month) => number) => months.map(pick);
 
 /** Grouped bars, one group per month. Click a group to filter the page to that month. */
-function Chart({ title, series, selected, onSelect, setTip }: { title: string; series: Series[]; selected: number; onSelect: (i: number) => void; setTip: (t: Tip) => void }) {
+function Chart({ title, months, series, selected, onSelect, setTip }: { title: string; months: Month[]; series: Series[]; selected: number; onSelect: (i: number) => void; setTip: (t: Tip) => void }) {
   const width = 540, height = 240, left = 44, bottom = 22, top = 8;
   const all = series.flatMap((s) => s.values), high = Math.max(...all, 0), low = Math.min(...all, 0);
   const raw = (high - low) / 4, power = 10 ** Math.floor(Math.log10(raw));
@@ -88,55 +87,86 @@ function Chart({ title, series, selected, onSelect, setTip }: { title: string; s
   );
 }
 
-export function TradingDashboard({ pnlHref = "/finance/pnl" }: { pnlHref?: string }) {
+export function TradingDashboard({ months, pnlHref = "/finance/pnl" }: { months: Month[]; pnlHref?: string | null }) {
   const [selected, setSelected] = useState(-1); // -1 is the whole period, otherwise a month index
   const [tip, setTip] = useState<Tip>(null);
+  if (!months.length) return <div className="tdash"><style>{STYLE}</style><main><p>No trading P&amp;L has been loaded for this year yet.</p></main></div>;
   const wholePeriod = selected < 0;
   const rows = wholePeriod ? months : [months[selected]];
+  const range = `${months[0].month}–${months[months.length - 1].month}`;
+  const column = (pick: (m: Month) => number) => months.map(pick);
   const sumOf = (pick: (m: Month) => number) => total(rows.map(pick));
-  const pnl = (label: string) => tradingPnl.find((r) => r.label === label)!;
-  const sales = sumOf((m) => m.sales), salesBudget = sumOf((m) => m.salesBudget);
-  const grossProfit = sumOf((m) => m.grossProfit), grossProfitBudget = wholePeriod ? pnl("Gross profit (trading)").budget : sumOf((m) => m.grossProfitBudget);
-  const otherIncome = sumOf((m) => m.otherIncome), otherIncomeBudget = sumOf((m) => m.otherIncomeBudget);
-  const netProfit = sumOf((m) => m.netProfit), netProfitBudget = wholePeriod ? pnl("NET PROFIT").budget : null;
-  const margin = grossProfit / sales, marginBudget = wholePeriod ? pnl("Gross margin %").budget : sumOf((m) => m.grossProfitBudget) / salesBudget;
-  const tile = (label: string, actual: number, budget: number | null) => (
-    <div className="card" key={label}>
-      <div className="k">{label}</div><div className="v">{millions(actual)}</div>
-      {budget == null ? <div className="s">No monthly budget in files</div> : <>
-        <div className="s">Budget {millions(budget)} · {percent(actual / budget)}</div>
-        <div className={`s ${actual >= budget ? "up" : "dn"}`}>{actual >= budget ? "▲" : "▼"} {signed(actual - budget)}</div></>}
-    </div>
-  );
-  const pair = (actual: (m: Month) => number, budget: (m: Month) => number): Series[] => [
+  // Budgets exist only for some months, so a budget is compared with the actual of the same months.
+  const compare = (actual: (m: Month) => number, budget: (m: Month) => number | null) => {
+    const budgeted = rows.filter((m) => budget(m) !== null);
+    return { count: budgeted.length, budget: total(budgeted.map((m) => budget(m) as number)), actual: total(budgeted.map(actual)) };
+  };
+  const netProfit = sumOf((m) => m.netProfit);
+  const grossProfit = sumOf((m) => m.grossProfit), sales = sumOf((m) => m.sales);
+  const margin = sales ? grossProfit / sales : 0;
+  const marginCompare = compare((m) => m.grossProfit, (m) => (m.salesBudget === null || m.grossProfitBudget === null ? null : m.grossProfitBudget));
+  const marginSales = compare((m) => m.sales, (m) => (m.salesBudget === null || m.grossProfitBudget === null ? null : m.salesBudget));
+  const marginBudget = marginSales.budget ? marginCompare.budget / marginSales.budget : null;
+  const tile = (label: string, actual: (m: Month) => number, budget: (m: Month) => number | null) => {
+    const c = compare(actual, budget), value = sumOf(actual);
+    return (
+      <div className="card" key={label}>
+        <div className="k">{label}</div><div className="v">{millions(value)}</div>
+        {!c.count ? <div className="s">No monthly budget in files</div> : <>
+          <div className="s">Budget {millions(c.budget)}{c.count < rows.length ? ` (${c.count} of ${rows.length} months)` : ""} · {percent(c.actual / c.budget)}</div>
+          <div className={`s ${c.actual >= c.budget ? "up" : "dn"}`}>{c.actual >= c.budget ? "▲" : "▼"} {signed(c.actual - c.budget)}</div></>}
+      </div>
+    );
+  };
+  const pair = (actual: (m: Month) => number, budget: (m: Month) => number | null): Series[] => [
     { name: "Actual", values: column(actual), color: "var(--act)" },
-    { name: "Budget", values: column(budget), color: "var(--bud)" },
+    { name: "Budget", values: column((m) => budget(m) ?? 0), color: "var(--bud)" },
   ];
-  const chartProps = { selected, onSelect: setSelected, setTip };
+  const chartProps = { months, selected, onSelect: setSelected, setTip };
   const channels = [(m: Month) => m.cash, (m: Month) => m.credit, (m: Month) => m.card];
+  const cocaMonths = rows.filter((m) => m.cocaCola !== null);
+  const cocaCola = total(cocaMonths.map((m) => m.cocaCola as number));
   const supplier = (key: "creditNotes" | "freeOfCharge" | "total" | "budget" | "difference") => total(tradingSuppliers.map((r) => r[key]));
-  const salesTotal = total(column((m) => m.sales)), budgetTotal = total(column((m) => m.salesBudget));
+  const planned = months.filter((m) => m.salesBudget !== null);
+  const salesTotal = total(planned.map((m) => m.sales)), budgetTotal = total(planned.map((m) => m.salesBudget as number));
+  const periodTotal = (pick: (m: Month) => number) => total(months.map(pick));
+  const periodGroup = (...codes: string[]) => periodTotal((m) => total(codes.map((code) => m.groups[code] ?? 0)));
+  const statement: { label: string; value: number; kind?: "margin" | "bold" }[] = [
+    { label: "Sales", value: periodGroup("6000") },
+    { label: "Cost of goods sold", value: -periodGroup("6500") },
+    { label: "Gross profit (trading)", value: periodTotal((m) => m.grossProfit), kind: "bold" },
+    { label: "Gross margin %", value: periodTotal((m) => m.sales) ? periodTotal((m) => m.grossProfit) / periodTotal((m) => m.sales) : 0, kind: "margin" },
+    { label: "Other income - 6105 credit notes", value: periodTotal((m) => m.creditNotes) },
+    { label: "Other income - 6108 FOC", value: periodTotal((m) => m.freeOfCharge) },
+    { label: "Other income - other accounts", value: periodTotal((m) => m.otherIncome - m.creditNotes - m.freeOfCharge) },
+    { label: "Total other income", value: periodGroup("6100"), kind: "bold" },
+    { label: "Sales discounts, rebates & shelf rent", value: -periodGroup("6200") },
+    { label: "Staff cost", value: -periodGroup("7000") },
+    { label: "Rent, general, selling, finance and depreciation", value: -periodGroup("7100", "7200", "7700", "7900", "8000") },
+    { label: "NET PROFIT", value: periodTotal((m) => m.netProfit), kind: "bold" },
+  ];
   return (
     <div className="tdash">
       <style>{STYLE}</style>
       <main>
-        <Link href={pnlHref} className="back">← Monthly P&amp;L</Link>
+        {pnlHref && <Link href={pnlHref} className="back">← Monthly P&amp;L</Link>}
         <h1>Transind Trading: Sales Dashboard 2026</h1>
-        <div className="sub">Budget vs actual, January to October. Amounts in QAR as reported in the P&amp;L.</div>
+        <div className="sub">Budget vs actual, {range}. Read from the database; amounts in QAR as reported in the P&amp;L.</div>
         <div className="filters" role="group" aria-label="Period">
-          {["Jan–Oct", ...months.map((m) => m.month)].map((label, i) => (
+          {[range, ...months.map((m) => m.month)].map((label, i) => (
             <button key={label} aria-pressed={i - 1 === selected} onClick={() => setSelected(i - 1)}>{label}</button>
           ))}
         </div>
         <div className="kpis">
-          {tile("Sales", sales, salesBudget)}
-          {tile("Gross profit", grossProfit, grossProfitBudget)}
-          {tile("Other income", otherIncome, otherIncomeBudget)}
-          {tile("Net profit", netProfit, netProfitBudget)}
-          <div className="card"><div className="k">Income from Coca Cola</div><div className="v">{millions(sumOf((m) => m.cocaCola))}</div></div>
-          <div className="card"><div className="k">Net Profit with Coca Cola</div><div className="v">{millions(netProfit + sumOf((m) => m.cocaCola))}</div></div>
-          <div className="card"><div className="k">Gross margin</div><div className="v">{percent(margin)}</div><div className="s">Budget {percent(marginBudget)}</div>
-            <div className={`s ${margin >= marginBudget ? "up" : "dn"}`}>{margin >= marginBudget ? "▲" : "▼"} {((margin - marginBudget) * 100).toFixed(1)} points</div></div>
+          {tile("Sales", (m) => m.sales, (m) => m.salesBudget)}
+          {tile("Gross profit", (m) => m.grossProfit, (m) => m.grossProfitBudget)}
+          {tile("Other income", (m) => m.otherIncome, (m) => m.otherIncomeBudget)}
+          {tile("Net profit", (m) => m.netProfit, () => null)}
+          <div className="card"><div className="k">Income from Coca Cola</div><div className="v">{millions(cocaCola)}</div>{cocaMonths.length < rows.length && <div className="s">Excel snapshot covers {cocaMonths.length} of {rows.length} months</div>}</div>
+          <div className="card"><div className="k">Net Profit with Coca Cola</div><div className="v">{millions(netProfit + cocaCola)}</div></div>
+          <div className="card"><div className="k">Gross margin</div><div className="v">{percent(margin)}</div>
+            {marginBudget === null ? <div className="s">No monthly budget in files</div> : <><div className="s">Budget {percent(marginBudget)}</div>
+              <div className={`s ${marginCompare.actual / marginSales.actual >= marginBudget ? "up" : "dn"}`}>{marginCompare.actual / marginSales.actual >= marginBudget ? "▲" : "▼"} {((marginCompare.actual / marginSales.actual - marginBudget) * 100).toFixed(1)} points</div></>}</div>
         </div>
         <div className="tgrid">
           <Chart title="Sales" series={pair((m) => m.sales, (m) => m.salesBudget)} {...chartProps} />
@@ -150,32 +180,26 @@ export function TradingDashboard({ pnlHref = "/finance/pnl" }: { pnlHref?: strin
             {months.map((m, i) => (
               <tr key={m.month} className={selected === i ? "sel" : undefined}>
                 <td>{m.month}</td>{channels.map((pick, c) => <td key={c}>{whole(pick(m))}</td>)}
-                <td>{whole(m.sales)}</td><td>{whole(m.salesBudget)}</td>
-                <td className={m.sales >= m.salesBudget ? "up" : "dn"}>{signed(m.sales - m.salesBudget)}</td>
-                <td>{percent(m.sales / m.salesBudget)}</td><td>{whole(m.costOfGoods)}</td><td>{whole(m.creditNotes)}</td><td>{whole(m.freeOfCharge)}</td>
+                <td>{whole(m.sales)}</td><td>{m.salesBudget === null ? "–" : whole(m.salesBudget)}</td>
+                <td className={m.salesBudget !== null && m.sales < m.salesBudget ? "dn" : "up"}>{m.salesBudget === null ? "–" : signed(m.sales - m.salesBudget)}</td>
+                <td>{m.salesBudget ? percent(m.sales / m.salesBudget) : "–"}</td><td>{whole(m.costOfGoods)}</td><td>{whole(m.creditNotes)}</td><td>{whole(m.freeOfCharge)}</td>
                 <td className={m.netProfit < 0 ? "dn" : undefined}>{whole(m.netProfit)}</td>
-                <td className={m.cocaCola < 0 ? "dn" : undefined}>{whole(m.cocaCola)}</td>
-                <td className={m.netProfit + m.cocaCola < 0 ? "dn" : undefined}>{whole(m.netProfit + m.cocaCola)}</td>
+                <td className={(m.cocaCola ?? 0) < 0 ? "dn" : undefined}>{m.cocaCola === null ? "–" : whole(m.cocaCola)}</td>
+                <td className={m.cocaCola !== null && m.netProfit + m.cocaCola < 0 ? "dn" : undefined}>{m.cocaCola === null ? "–" : whole(m.netProfit + m.cocaCola)}</td>
               </tr>
             ))}
             <tr className="b"><td>Total</td>{channels.map((pick, c) => <td key={c}>{whole(total(months.map(pick)))}</td>)}
-              <td>{whole(salesTotal)}</td><td>{whole(budgetTotal)}</td><td className="dn">{signed(salesTotal - budgetTotal)}</td><td>{percent(salesTotal / budgetTotal)}</td>
-              <td>{whole(total(column((m) => m.costOfGoods)))}</td><td>{whole(total(column((m) => m.creditNotes)))}</td><td>{whole(total(column((m) => m.freeOfCharge)))}</td><td>{whole(total(column((m) => m.netProfit)))}</td><td>{whole(total(column((m) => m.cocaCola)))}</td><td>{whole(total(column((m) => m.netProfit + m.cocaCola)))}</td></tr>
+              <td>{whole(salesTotal)}</td><td>{whole(budgetTotal)}</td><td className={salesTotal < budgetTotal ? "dn" : "up"}>{signed(salesTotal - budgetTotal)}</td><td>{budgetTotal ? percent(salesTotal / budgetTotal) : "–"}</td>
+              <td>{whole(total(column((m) => m.costOfGoods)))}</td><td>{whole(total(column((m) => m.creditNotes)))}</td><td>{whole(total(column((m) => m.freeOfCharge)))}</td><td>{whole(total(column((m) => m.netProfit)))}</td><td>{whole(total(column((m) => m.cocaCola ?? 0)))}</td><td>{whole(total(column((m) => m.netProfit + (m.cocaCola ?? 0))))}</td></tr>
           </tbody>
         </table></div>
-        <div className="card wide"><h2>Profit and loss, year to date (Jan–Oct)</h2><table>
-          <thead><tr><th>Measure</th><th>Actual</th><th>Budget</th><th>Variance (+ favourable)</th></tr></thead>
-          <tbody>{tradingPnl.map((r, i) => {
-            const isMargin = r.label === "Gross margin %", show = isMargin ? percent : whole;
-            return (
-              <tr key={r.label} className={[2, 7, 9, 12].includes(i) ? "b" : undefined}>
-                <td>{r.label}</td><td>{show(r.actual)}</td><td>{show(r.budget)}</td>
-                <td className={r.variance >= 0 ? "up" : "dn"}>{isMargin ? `${(r.variance * 100).toFixed(1)} points` : signed(r.variance)}</td>
-              </tr>
-            );
-          })}</tbody>
+        <div className="card wide"><h2>Profit and loss, year to date ({range})</h2><table>
+          <thead><tr><th>Measure</th><th>Actual</th></tr></thead>
+          <tbody>{statement.map((r) => (
+            <tr key={r.label} className={r.kind === "bold" ? "b" : undefined}><td>{r.label}</td><td>{r.kind === "margin" ? percent(r.value) : whole(r.value)}</td></tr>
+          ))}</tbody>
         </table></div>
-        <div className="card wide"><h2>Supplier income by brand, year to date (accounts 6105 + 6108)</h2>
+        <div className="card wide"><h2>Supplier income by brand, Jan–Oct snapshot (accounts 6105 + 6108)</h2>
           <div className="s">Source: supplier file, which is 5,587 below the P&amp;L on 6105. Perfume budget is assumed to be Artemios.</div><table>
           <thead><tr><th>Brand</th><th>6105-Other Income</th><th>6108 FOC</th><th>Total actual</th><th>Budget</th><th>Difference</th></tr></thead>
           <tbody>
@@ -187,7 +211,7 @@ export function TradingDashboard({ pnlHref = "/finance/pnl" }: { pnlHref?: strin
         </table></div>
         <div className="card wide"><h2>Points to correct or confirm</h2>
           <ol>{tradingFindings.map((f) => <li key={f.title}><b>{f.title}: </b>{f.text}</li>)}</ol></div>
-        <div className="s" style={{ marginTop: 12 }}>Brand-wise actual sales are not in the supplied files. This page is a snapshot of the files as supplied and does not update when they change.</div>
+        <div className="s" style={{ marginTop: 12 }}>Brand-wise actual sales are not in the supplied files. Sales, cost, other income, channels and net profit come from the database. Gross profit budgets, Coca Cola income, the supplier table and the points above are a Jan–Oct snapshot of the supplied Excel files.</div>
       </main>
       {tip && <div className="tip" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div>}
     </div>

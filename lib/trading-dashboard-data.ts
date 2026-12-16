@@ -100,3 +100,9 @@ export const tradingMonths: TradingMonth[] = monthlyRaw.map((r, i) => ({
 export const tradingPnl = dashboardRaw.map(([label, actual, budget, variance]) => ({ label, actual, budget, variance }));
 
 export const tradingSuppliers = supplierRaw.map(([brand, creditNotes, freeOfCharge, total, budget, difference]) => ({ brand, creditNotes, freeOfCharge, total, budget, difference }));
+
+// The parts of the Excel snapshot that the database does not have: monthly budgets for cost of goods, gross profit and other income (Jan-Oct only) and the Coca Cola income row.
+export const tradingSnapshot = {
+  budget: monthlyRaw.map((r) => ({ costOfGoods: r[4], grossProfit: r[6], otherIncome: r[10] })),
+  cocaCola: cocaColaIncome,
+};

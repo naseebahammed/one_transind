@@ -866,44 +866,9 @@
   color: #ffffff;
 }
 
-/* Card header bar & P&L statement/ledger row emphasis */
-.v2td .v2td-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-bottom: 10px;
-}
-
-.v2td .v2td-card-head h3 {
-  margin: 0;
-}
-
 .v2td tr.v2td-tot-row td {
   font-weight: 700;
   background: #f5f8ff;
   border-top: 1px solid #c6d7fb;
   border-bottom: 1px solid #c6d7fb;
-}
-
-.v2td tr.v2td-sec-row td {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mut);
-  background: #f8fafd;
-  padding-top: 10px;
-}
-
-.v2td tr.v2td-grp-row td {
-  font-weight: 600;
-  background: #fbfcfe;
-}
-
-.v2td .v2td-tree-arrow {
-  display: inline-block;
-  width: 14px;
-  color: var(--acc);
 }
