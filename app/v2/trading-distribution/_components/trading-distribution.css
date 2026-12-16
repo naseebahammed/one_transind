@@ -872,3 +872,82 @@
   border-top: 1px solid #c6d7fb;
   border-bottom: 1px solid #c6d7fb;
 }
+
+/* CFO Income Statement table hierarchy */
+.v2td .v2td-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.v2td .v2td-card-head h3 {
+  margin: 0;
+}
+
+.v2td table.v2td-cfo {
+  font-variant-numeric: tabular-nums;
+}
+
+.v2td tr.v2td-sec-row td {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mut);
+  background: #f8fafd;
+  padding-top: 10px;
+}
+
+.v2td tr.v2td-sub-row td {
+  font-weight: 600;
+  background: #fbfcfe;
+  border-top: 1px solid #cfd8e6;
+}
+
+.v2td tr.v2td-ratio-row td {
+  font-style: italic;
+  color: var(--mut);
+  background: #ffffff;
+}
+
+.v2td tr.v2td-final-row td {
+  font-weight: 700;
+  background: #eef3ff;
+  border-top: 2px solid #2f5fd0;
+  border-bottom: 3px double #2f5fd0;
+}
+
+.v2td th.v2td-col-sel {
+  background: #dfe9ff;
+  color: #1a3a8a;
+}
+
+.v2td td.v2td-col-sel {
+  background: #f5f8ff;
+}
+
+.v2td .v2td-inline-toggle {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.v2td .v2td-inline-toggle:hover {
+  color: var(--acc);
+}
+
+.v2td .v2td-tree-arrow {
+  display: inline-block;
+  width: 12px;
+  color: var(--acc);
+}

@@ -1,23 +1,28 @@
 const KPI_LABELS = [
-  "Sales",
+  "Net sales",
   "Gross profit",
   "Other income",
-  "Net profit",
-  "Income from Coca Cola",
-  "Net profit with Coca Cola",
-  "Gross margin",
+  "Operating expenses",
+  "Operating net profit",
+  "Net profit incl. Coca Cola",
 ];
 const BAR_HEIGHTS = [48, 66, 58, 82, 74, 90, 62, 78, 70, 84];
 
 export function V2TradingPnlSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading Trading P&L">
+    <div aria-busy="true" aria-label="Loading P&L">
       <div className="note">Loading P&amp;L…</div>
 
-      <div className="ctl ctl-loading">
+      <div className="ctl ctl-loading" style={{ justifyContent: "space-between" }}>
+        <div className="bar-presets">
+          <span className="bar-section-label">View</span>
+          <span className="preset-btn on">P&amp;L Statement</span>
+          <span className="preset-btn">Budget vs Actual</span>
+          <span className="preset-btn">Supplier Income</span>
+        </div>
         <div className="bar-presets">
           <span className="bar-section-label">Period</span>
-          <span className="preset-btn on">All</span>
+          <span className="preset-btn on">YTD</span>
           <span className="preset-btn">Jan</span>
           <span className="preset-btn">Feb</span>
           <span className="preset-btn">Mar</span>
@@ -35,7 +40,7 @@ export function V2TradingPnlSkeleton() {
       </div>
 
       <div className="grid">
-        {["Sales — Actual vs budget", "Gross profit — Actual vs budget"].map((title) => (
+        {["Monthly revenue, gross profit & net margin %", "P&L bridge"].map((title) => (
           <div className="card" key={title}>
             <h3>{title}</h3>
             <div className="ch">
@@ -50,25 +55,26 @@ export function V2TradingPnlSkeleton() {
       </div>
 
       <div className="card">
-        <h3>Monthly detail</h3>
+        <h3>Income statement</h3>
         <div className="tw">
           <table className="v2td-skel-table">
             <thead>
               <tr>
-                <th className="l">Month</th>
-                <th>Sales actual</th>
-                <th>Sales budget</th>
-                <th>COGS actual</th>
-                <th>Net profit</th>
+                <th className="l">Line item</th>
+                <th>Jan</th>
+                <th>Feb</th>
+                <th>Mar</th>
+                <th>YTD Total</th>
+                <th>% Sales</th>
               </tr>
             </thead>
             <tbody>
-              {[0, 1, 2, 3, 4].map((row) => (
+              {[0, 1, 2, 3, 4, 5].map((row) => (
                 <tr key={row}>
                   <td className="l">
-                    <span className="v2td-skel" style={{ height: 12, width: "55%" }} />
+                    <span className="v2td-skel" style={{ height: 12, width: "60%" }} />
                   </td>
-                  {[0, 1, 2, 3].map((col) => (
+                  {[0, 1, 2, 3, 4].map((col) => (
                     <td key={col}>
                       <span className="v2td-skel" style={{ height: 12, width: "70%", marginLeft: "auto" }} />
                     </td>
