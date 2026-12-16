@@ -369,7 +369,8 @@
   border-bottom: 1px solid var(--line);
 }
 
-.v2td nav.v2td-catbar button {
+.v2td nav.v2td-catbar button,
+.v2td nav.v2td-catbar a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -386,12 +387,14 @@
   transition: color 0.14s ease, background 0.14s ease;
 }
 
-.v2td nav.v2td-catbar button:hover {
+.v2td nav.v2td-catbar button:hover,
+.v2td nav.v2td-catbar a:hover {
   color: var(--ink);
   background: #f5f7fb;
 }
 
-.v2td nav.v2td-catbar button.on {
+.v2td nav.v2td-catbar button.on,
+.v2td nav.v2td-catbar a.on {
   color: var(--acc);
   border-bottom-color: var(--acc);
   background: #f5f8ff;
@@ -411,7 +414,8 @@
   color: var(--mut);
 }
 
-.v2td nav.v2td-catbar button.on .v2td-cat-count {
+.v2td nav.v2td-catbar button.on .v2td-cat-count,
+.v2td nav.v2td-catbar a.on .v2td-cat-count {
   background: #dce7ff;
   color: var(--acc);
 }
@@ -425,7 +429,8 @@
   background: #f8fafd;
 }
 
-.v2td nav.v2td-subbar button {
+.v2td nav.v2td-subbar button,
+.v2td nav.v2td-subbar a {
   border: 1px solid transparent;
   background: transparent;
   padding: 5px 12px;
@@ -438,13 +443,20 @@
   transition: all 0.14s ease;
 }
 
-.v2td nav.v2td-subbar button:hover {
+.v2td nav.v2td-subbar a,
+.v2td nav.v2td-catbar a {
+  text-decoration: none;
+}
+
+.v2td nav.v2td-subbar button:hover,
+.v2td nav.v2td-subbar a:hover {
   color: var(--ink);
   background: #ffffff;
   border-color: var(--line);
 }
 
-.v2td nav.v2td-subbar button.on {
+.v2td nav.v2td-subbar button.on,
+.v2td nav.v2td-subbar a.on {
   background: var(--acc);
   color: #ffffff;
   border-color: var(--acc);
@@ -823,4 +835,75 @@
   .v2td .v2td-skel {
     animation: none;
   }
+}
+
+/* Light-theme values for the shared app components (tabs, KPI cards, panels, tables) shown inside a v2 page. */
+.v2td.v2td-themed {
+  --panel: #ffffff;
+  --panel-2: #f8fafd;
+  --text: #1c2430;
+  --muted: #5b6778;
+  --brand: #2f5fd0;
+  --brand-soft: #eef3ff;
+  --on-brand: #ffffff;
+  --series: #2f5fd0;
+  --good: #1f9d55;
+  --bad: #d64545;
+  --warn: #d9820b;
+  --line-strong: #c4cddb;
+  --grad: #2f5fd0;
+}
+
+.v2td.v2td-themed .tabs button,
+.v2td.v2td-themed .tabs a {
+  background: #ffffff;
+}
+
+.v2td.v2td-themed .tabs button[aria-pressed="true"],
+.v2td.v2td-themed .tabs a[aria-pressed="true"] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #ffffff;
+}
+
+/* Card header bar & P&L statement/ledger row emphasis */
+.v2td .v2td-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.v2td .v2td-card-head h3 {
+  margin: 0;
+}
+
+.v2td tr.v2td-tot-row td {
+  font-weight: 700;
+  background: #f5f8ff;
+  border-top: 1px solid #c6d7fb;
+  border-bottom: 1px solid #c6d7fb;
+}
+
+.v2td tr.v2td-sec-row td {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mut);
+  background: #f8fafd;
+  padding-top: 10px;
+}
+
+.v2td tr.v2td-grp-row td {
+  font-weight: 600;
+  background: #fbfcfe;
+}
+
+.v2td .v2td-tree-arrow {
+  display: inline-block;
+  width: 14px;
+  color: var(--acc);
 }

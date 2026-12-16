@@ -342,6 +342,10 @@ export function TradingDistribution() {
               </button>
             );
           })}
+          <Link href="/v2/pnl">
+            <span>P&amp;L</span>
+            <span className="v2td-cat-count">2</span>
+          </Link>
         </nav>
 
         <nav className="v2td-subbar" aria-label={`${activeCategory.label} views`}>

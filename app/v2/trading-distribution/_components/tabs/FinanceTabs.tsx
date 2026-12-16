@@ -79,6 +79,7 @@ const PAYABLES_TOP_OPTIONS: Record<string, unknown> = {
 };
 
 // ---------- 9. BUDGET VS ACTUAL ----------
+const sum = <T,>(list: T[], key: keyof T) => list.reduce((t, r) => t + Number(r[key]), 0);
 export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
   const oiLastM = Number(fin.oiLast.slice(5, 7)) || 10;
   const [fromM, setFromM] = useState(0);
@@ -101,6 +102,7 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
         cB: number;
         sA: number;
         cA: number;
+        lastYear: number;
         oB: number;
         oCN: number;
         oFOC: number;
@@ -110,7 +112,7 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
     const get = (b: string) => {
       let a = map.get(b);
       if (!a) {
-        a = { b, mgr: "", sB: 0, cB: 0, sA: 0, cA: 0, oB: 0, oCN: 0, oFOC: 0, oOth: 0 };
+        a = { b, mgr: "", sB: 0, cB: 0, sA: 0, cA: 0, lastYear: 0, oB: 0, oCN: 0, oFOC: 0, oOth: 0 };
         map.set(b, a);
       }
       return a;
@@ -126,10 +128,13 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
       }
     }
     for (const r of fin.act) {
-      if (r[0] !== 2026 || !inR(r[1] - 1)) continue;
-      const a = get(r[2]);
-      a.sA += r[3];
-      a.cA += r[4];
+      if (!inR(r[1] - 1)) continue;
+      if (r[0] === 2025) get(r[2]).lastYear += r[3];
+      else if (r[0] === 2026) {
+        const a = get(r[2]);
+        a.sA += r[3];
+        a.cA += r[4];
+      }
     }
     for (const x of fin.oib) {
       const a = get(x.b);
@@ -151,6 +156,8 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
         gB: a.sB - a.cB,
         gA: a.sA - a.cA,
         ach: a.sB ? a.sA / a.sB : Number.NaN,
+        // Existing = sold last year and budgeted; new = budgeted but not sold last year; discontinued = sold last year, no budget.
+        status: a.sB > 0 ? (a.lastYear > 0 ? "Existing" : "New") : a.lastYear > 0 ? "Discontinued" : "Other",
       }));
 
     const T = list.reduce(
@@ -251,6 +258,27 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
     };
   }, [fin, fromM, toM, mgr, oiLastM]);
 
+  const bridge = useMemo(() => {
+    const order = ["Existing", "New", "Discontinued", "Other"];
+    return order.map((status) => {
+      const list = rows.filter((a) => a.status === status);
+      return { status, count: list.length, lastYear: sum(list, "lastYear"), sB: sum(list, "sB"), sA: sum(list, "sA") };
+    }).filter((r) => r.count);
+  }, [rows]);
+
+  const bridgeCols = useMemo<TableColumn<(typeof bridge)[number]>[]>(
+    () => [
+      { header: "Brands", left: true, value: (r) => r.status },
+      numCol("Count", (r) => r.count),
+      numCol("2025 actual", (r) => r.lastYear),
+      numCol("2026 budget", (r) => r.sB),
+      numCol("Budget change", (r) => r.sB - r.lastYear, (x) => <VarianceCell value={x} />),
+      numCol("2026 actual", (r) => r.sA),
+      numCol("Actual change", (r) => r.sA - r.lastYear, (x) => <VarianceCell value={x} />),
+    ],
+    [],
+  );
+
   const cols = useMemo<TableColumn<(typeof rows)[number]>[]>(
     () => [
       { header: "Brand", left: true, value: (a) => a.b },
@@ -259,6 +287,10 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
       numCol("Sales actual", (a) => a.sA),
       { header: "Achieved", value: (a) => a.ach, render: (a) => <AchievementBadge value={a.ach} /> },
       numCol("Variance", (a) => a.sA - a.sB, (x) => <VarianceCell value={x} />),
+      { header: "Type", left: true, value: (a) => a.status },
+      numCol("2025 actual", (a) => a.lastYear),
+      numCol("Budget growth", (a) => (a.lastYear > 0 ? a.sB / a.lastYear - 1 : Number.NaN), (x) => formatPercent(x)),
+      numCol("Actual growth", (a) => (a.lastYear > 0 ? a.sA / a.lastYear - 1 : Number.NaN), (x) => formatPercent(x)),
       numCol("COGS % budget", (a) => (a.sB ? a.cB / a.sB : Number.NaN), (x) => formatPercent(x)),
       numCol("COGS % actual", (a) => (a.sA ? a.cA / a.sA : Number.NaN), (x) => formatPercent(x)),
       numCol("Cost actual", (a) => a.cA),
@@ -372,6 +404,16 @@ export function BudgetTab({ fin, sales }: { fin: FinData; sales: SalesData }) {
           { label: "GP + other income (actual)", value: formatCompact(totals.gA + totals.oA), sub: `${formatPercent(totals.sA ? (totals.gA + totals.oA) / totals.sA : Number.NaN)} of sales · budget ${formatPercent(totals.sB ? (totals.gB + totals.oB) / totals.sB : Number.NaN)}` },
         ]}
       />
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Growth bridge — 2025 actual to 2026 budget <span className="note">— same months; actual to date alongside</span></h3>
+        <DataTable
+          columns={bridgeCols}
+          rows={bridge}
+          rowKey={(r) => r.status}
+          limit={10}
+        />
+      </div>
 
       <div className="grid">
         <div className="card">

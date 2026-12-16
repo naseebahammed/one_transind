@@ -88,7 +88,7 @@ function Chart({ title, series, selected, onSelect, setTip }: { title: string; s
   );
 }
 
-export function TradingDashboard() {
+export function TradingDashboard({ pnlHref = "/finance/pnl" }: { pnlHref?: string }) {
   const [selected, setSelected] = useState(-1); // -1 is the whole period, otherwise a month index
   const [tip, setTip] = useState<Tip>(null);
   const wholePeriod = selected < 0;
@@ -120,7 +120,7 @@ export function TradingDashboard() {
     <div className="tdash">
       <style>{STYLE}</style>
       <main>
-        <Link href="/finance/pnl" className="back">← Monthly P&amp;L</Link>
+        <Link href={pnlHref} className="back">← Monthly P&amp;L</Link>
         <h1>Transind Trading: Sales Dashboard 2026</h1>
         <div className="sub">Budget vs actual, January to October. Amounts in QAR as reported in the P&amp;L.</div>
         <div className="filters" role="group" aria-label="Period">

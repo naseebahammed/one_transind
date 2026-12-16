@@ -79,8 +79,6 @@ export const tradingFindings: { title: string; text: string }[] = [
   ["Accounts 6030 / 6542", "Negative sales on 6030 are exactly offset by positive COGS on 6542 (Jul-Oct). Gross profit is unaffected but sales and COGS are both reduced."],
   ["Budget split 6105 / 6108", "Total other income budget agrees, but P&L FOC budget (1,990,406) differs from budget-file lines labelled FOC (2,597,510)."],
   ["6105 vs tracker", "P&L 6105 exceeds the supplier tracker by small amounts in Jan, Feb, Jun, Sep and Oct. Find the missing entries."],
-  ["Budget file: 2026 Vs 2025", "Sheet \"2026 Vs 2025\" omits CAMEL BEER, so its 2026 total is 318,678,000 against 319,128,000."],
-  ["Budget file: COGS sheet", "Column headed \"COGS %\" holds margin % (COGS = sales x (1 - %))."],
 ].map(([title, text]) => ({ title, text }));
 
 export type TradingMonth = {
