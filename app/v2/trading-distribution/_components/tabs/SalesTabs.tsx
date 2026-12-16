@@ -214,7 +214,11 @@ function useSalesHelpers(sales: SalesData, filters: GlobalFilters) {
       numCol("Returns (Dmg+Exp)", returnValue, (x) =>
         Number.isFinite(x) && x ? <span className="neg">{formatNumber(x)}</span> : formatNumber(x),
       ),
-      numCol("Return %", returnPct, (x) => formatPercent(x)),
+      numCol("Return %", returnPct, (x) => {
+        if (!Number.isFinite(x)) return "–";
+        const cls = x > 0.03 ? "t-red" : x > 0.022 ? "t-amb" : "t-grn";
+        return <span className={`tag ${cls}`}>{formatPercent(x)}</span>;
+      }),
       numCol("GP %", grossMarginPct, (x) => formatPercent(x)),
       numCol("Cost of sales", (a) => a.c),
       numCol("Gross profit", (a) => a.n - a.c),
@@ -290,6 +294,8 @@ export function OverviewTab({
   const h = useSalesHelpers(sales, filters);
   const [selectedYears, setSelectedYears] = useState<number[]>(() => [...h.years]);
   const [yMode, setYMode] = useState<"bar" | "line">("bar");
+  const [stmtMode, setStmtMode] = useState<"qar" | "pct">("qar");
+  const [showOps, setShowOps] = useState<boolean>(false);
 
   const isCustomPeriod = filters.from !== 0 || filters.to !== h.nM - 1;
   const hasDimFilter =
@@ -300,9 +306,10 @@ export function OverviewTab({
     setSelectedYears(yrsInRange.length ? yrsInRange : [...h.years]);
   }, [filters.from, filters.to, h.rangeMonths, h.months, h.years]);
 
-  // Single pass over sales.k1 builds both the monthly series and all 4 dimension breakdowns.
-  const { monthMap, breakdowns } = useMemo(() => {
+  // Single pass over sales.k1 builds the monthly series, monthly OP split, and all 4 dimension breakdowns.
+  const { monthMap, opMonthMap, breakdowns } = useMemo(() => {
     const mm = new Map<number, SalesAgg>();
+    const opMm = new Map<string, number>();
     const chMap = new Map<number, SalesAgg>();
     const opMap = new Map<number, SalesAgg>();
     const stMap = new Map<number, SalesAgg>();
@@ -341,6 +348,8 @@ export function OverviewTab({
       }
       addAgg(ma, r, 7);
       if (h.retMask[m] === 1) ma.nr += r[7];
+      const opKey = `${r[1]}:${m}`;
+      opMm.set(opKey, (opMm.get(opKey) ?? 0) + r[7]);
 
       const inR = h.inRange(m);
       const isCy = h.yoyCurMask[m] === 1;
@@ -362,6 +371,7 @@ export function OverviewTab({
 
     return {
       monthMap: mm,
+      opMonthMap: opMm,
       breakdowns: {
         ch: finalize(chMap, h.chLabel),
         op: finalize(opMap, h.opLabel),
@@ -552,91 +562,7 @@ export function OverviewTab({
     };
   }, [breakdowns.ch.rows]);
 
-  const currentMonthCard = useMemo(() => {
-    if (currentMonth && !hasDimFilter) {
-      const monthName = `${MONTH_NAMES[Number(currentMonth.month.slice(5, 7)) - 1]}-${currentMonth.month.slice(2, 4)}`;
-      const retAbs = Math.abs(currentMonth.dmgExpReturns);
-      const retDenominator = currentMonth.netSales + retAbs;
-      const rPct = retDenominator > 0 ? retAbs / retDenominator : Number.NaN;
-      const gpVal = currentMonth.netSales - currentMonth.cost;
-      const gpPct = currentMonth.netSales > 0 ? gpVal / currentMonth.netSales : Number.NaN;
-      const ach = currentMonth.budget > 0 ? currentMonth.netSales / currentMonth.budget : Number.NaN;
-      const yoySameDays =
-        currentMonth.lastYearSameDaysSales > 0
-          ? currentMonth.netSales / currentMonth.lastYearSameDaysSales - 1
-          : Number.NaN;
-      return {
-        title: `Current month — ${monthName} MTD`,
-        badge: `Live DB · to ${formatDmy(currentMonth.lastDate)}`,
-        subtitle: `All trading channels (unfiltered). Previous full month: ${formatCompact(currentMonth.prevMonthSales)} QAR.`,
-        items: [
-          {
-            label: `Net sales (${monthName} MTD)`,
-            value: formatCompact(currentMonth.netSales),
-            sub: `${formatNumber(currentMonth.netSales)} QAR`,
-          },
-          {
-            label: `Budget (${monthName})`,
-            value: currentMonth.budget > 0 ? formatCompact(currentMonth.budget) : "–",
-            sub: Number.isFinite(ach) ? `${formatPercent(ach)} achieved MTD` : "no budget loaded",
-          },
-          {
-            label: "Returns (Damaged + Expired)",
-            value: formatCompact(retAbs),
-            sub: `${formatPercent(rPct)} of net sales + returns`,
-            tone: "neg" as const,
-          },
-          {
-            label: "Cost of sales",
-            value: formatCompact(currentMonth.cost),
-            sub: formatNumber(currentMonth.cost),
-          },
-          {
-            label: "Gross profit",
-            value: formatCompact(gpVal),
-            sub: `${formatPercent(gpPct)} of net sales`,
-          },
-          {
-            label: "YoY (same days)",
-            value: Number.isFinite(yoySameDays) ? <SignedPercent value={yoySameDays} /> : "–",
-            sub:
-              currentMonth.lastYearSameDaysSales > 0
-                ? `vs ${formatCompact(currentMonth.lastYearSameDaysSales)} same days last yr`
-                : "no prior-year comparison",
-          },
-        ],
-      };
-    }
-
-    const latestIdx = filters.to;
-    const cur = monthMap.get(latestIdx) ?? zeroAgg();
-    const prev = latestIdx > 0 ? monthMap.get(latestIdx - 1) : undefined;
-    const py = h.prevIdx[latestIdx] >= 0 ? monthMap.get(h.prevIdx[latestIdx]) : undefined;
-    const label = h.lab(latestIdx);
-    const momVal = prev && prev.n > 0 ? cur.n / prev.n - 1 : Number.NaN;
-    const yoyVal = py && py.n > 0 ? cur.n / py.n - 1 : Number.NaN;
-
-    return {
-      title: `Selected month — ${label}`,
-      badge: hasDimFilter ? "Filtered view" : "Latest loaded month",
-      subtitle: "Reflects all active filters above.",
-      items: [
-        { label: `Net sales (${label})`, value: formatCompact(cur.n), sub: `${formatNumber(cur.n)} QAR` },
-        { label: "Returns (Damaged + Expired)", value: formatCompact(returnValue(cur)), sub: formatNumber(returnValue(cur)), tone: "neg" as const },
-        { label: "Return %", value: formatPercent(returnPct(cur)), sub: "returns ÷ (net sales + returns)" },
-        { label: "Cost of sales", value: formatCompact(cur.c), sub: formatNumber(cur.c) },
-        { label: "Gross profit", value: formatCompact(cur.n - cur.c), sub: `${formatPercent(grossMarginPct(cur))} of net sales` },
-        {
-          label: "vs Prior month / YoY",
-          value: Number.isFinite(momVal) ? <SignedPercent value={momVal} /> : "–",
-          sub: Number.isFinite(yoyVal) ? `YoY: ${(yoyVal > 0 ? "+" : "") + (yoyVal * 100).toFixed(1)}%` : "no prior year",
-        },
-      ],
-    };
-  }, [currentMonth, hasDimFilter, filters.to, monthMap, h]);
-
-  const activeKpiBlock = useMemo(() => {
-    if (!isCustomPeriod) return currentMonthCard;
+  const periodKpis = useMemo(() => {
     const K = zeroAgg();
     let commonCount = 0;
     let cy = 0;
@@ -656,94 +582,357 @@ export function OverviewTab({
     }
     const rangeLabel =
       filters.from === filters.to ? h.lab(filters.from) : `${h.lab(filters.from)} – ${h.lab(filters.to)}`;
+    const rPct = returnPct(K);
+    const yoyVal = commonCount && py > 0 ? cy / py - 1 : Number.NaN;
+    return [
+      { label: `Net sales (${rangeLabel})`, value: `${formatCompact(K.n)} QAR`, sub: `${formatNumber(K.n)} QAR` },
+      {
+        label: "YoY sales growth",
+        value: Number.isFinite(yoyVal) ? <SignedPercent value={yoyVal} /> : "–",
+        sub:
+          Number.isFinite(yoyVal)
+            ? `vs prior yr (${commonCount} full mo)`
+            : "no prior year to compare",
+      },
+      {
+        label: "Gross profit",
+        value: `${formatCompact(K.n - K.c)} QAR`,
+        sub: `GP margin ${formatPercent(grossMarginPct(K))}`,
+        tone: "pos" as const,
+      },
+      {
+        label: "Returns (Dmg + Exp)",
+        value: `${formatCompact(returnValue(K))} QAR`,
+        sub: formatNumber(returnValue(K)),
+        tone: "neg" as const,
+      },
+      {
+        label: "Return % of gross",
+        value: formatPercent(rPct),
+        sub: "returns ÷ (net + returns)",
+        tone: (Number.isFinite(rPct) && rPct > 0.025 ? "warn" : "pos") as "warn" | "pos",
+      },
+      {
+        label: "Cost of sales",
+        value: `${formatCompact(K.c)} QAR`,
+        sub: `${K.n > 0 ? formatPercent(K.c / K.n) : "–"} of net sales`,
+      },
+    ];
+  }, [h, monthMap, filters.from, filters.to]);
+
+  const liveMtd = useMemo(() => {
+    if (!currentMonth || hasDimFilter) return null;
+    const monthName = `${MONTH_NAMES[Number(currentMonth.month.slice(5, 7)) - 1]}-${currentMonth.month.slice(2, 4)}`;
+    const retAbs = Math.abs(currentMonth.dmgExpReturns);
+    const retDenom = currentMonth.netSales + retAbs;
+    const gpVal = currentMonth.netSales - currentMonth.cost;
+    const yoySameDays =
+      currentMonth.lastYearSameDaysSales > 0
+        ? currentMonth.netSales / currentMonth.lastYearSameDaysSales - 1
+        : Number.NaN;
     return {
-      title: `Selected period — ${rangeLabel}`,
-      subtitle: "Reflects selected period and all active filters.",
-      items: [
-        { label: `Net sales (${rangeLabel})`, value: formatCompact(K.n), sub: `${formatNumber(K.n)} QAR` },
-        { label: "Returns (Damaged + Expired)", value: formatCompact(returnValue(K)), sub: formatNumber(returnValue(K)), tone: "neg" as const },
-        { label: "Return % (of net sales + returns)", value: formatPercent(returnPct(K)), sub: "returns ÷ (net sales + returns)" },
-        { label: "Cost of sales", value: formatCompact(K.c), sub: formatNumber(K.c) },
-        { label: "Gross profit", value: formatCompact(K.n - K.c), sub: `${formatPercent(grossMarginPct(K))} of net sales` },
-        {
-          label: "YoY sales growth",
-          value: commonCount && py > 0 ? <SignedPercent value={cy / py - 1} /> : "–",
-          sub: commonCount && py > 0 ? `vs prior year, same ${commonCount} full month${commonCount > 1 ? "s" : ""}` : "no prior year to compare",
-        },
-      ],
+      monthName,
+      lastDate: formatDmy(currentMonth.lastDate),
+      net: currentMonth.netSales,
+      budget: currentMonth.budget,
+      ach: currentMonth.budget > 0 ? currentMonth.netSales / currentMonth.budget : Number.NaN,
+      gp: gpVal,
+      gpPct: currentMonth.netSales > 0 ? gpVal / currentMonth.netSales : Number.NaN,
+      retAbs,
+      retPct: retDenom > 0 ? retAbs / retDenom : Number.NaN,
+      yoy: yoySameDays,
     };
-  }, [isCustomPeriod, currentMonthCard, h, monthMap, filters.from, filters.to]);
+  }, [currentMonth, hasDimFilter]);
+
+  const stmtMonths = useMemo(() => h.rangeMonths.slice(-12), [h.rangeMonths]);
+
+  const stmtTotals = useMemo(() => {
+    let net = 0;
+    let ret = 0;
+    let cost = 0;
+    let nr = 0;
+    for (const m of stmtMonths) {
+      const a = monthMap.get(m);
+      if (!a) continue;
+      net += a.n;
+      ret += a.r;
+      cost += a.c;
+      nr += a.nr;
+    }
+    const gp = net - cost;
+    const retAbs = -ret;
+    const retDenom = nr - ret;
+    return {
+      net,
+      ret,
+      retAbs,
+      cost,
+      gp,
+      gpPct: net > 0 ? gp / net : Number.NaN,
+      retPct: retDenom > 0 ? retAbs / retDenom : Number.NaN,
+    };
+  }, [stmtMonths, monthMap]);
+
+  const fmtStmtCell = (val: number, mSales: number) => {
+    if (stmtMode === "pct") return mSales > 0 ? `${((val / mSales) * 100).toFixed(1)}%` : "–";
+    return val ? formatNumber(val) : "–";
+  };
 
   return (
     <div>
-      <FilterNote fields="month range, OP type, channel, sale type, item type, brand" />
-
-      <div className="v2td-cur-month">
-        <div className="v2td-cur-month-head">
+      {liveMtd && (
+        <div className="v2td-mtd-strip">
           <div>
-            <b>{activeKpiBlock.title}</b>
-            <span className="note" style={{ margin: "0 0 0 8px" }}>
-              {activeKpiBlock.subtitle}
+            <span className="v2td-dot" style={{ marginRight: 6 }} />
+            <b>{liveMtd.monthName} MTD (Live)</b>
+            <span style={{ color: "var(--mut)", marginLeft: 6 }}>to {liveMtd.lastDate}</span>
+          </div>
+          <div className="v2td-mtd-metrics">
+            <span>
+              Net sales: <b>{formatCompact(liveMtd.net)} QAR</b>
             </span>
+            {liveMtd.budget > 0 && (
+              <span>
+                Budget: <b>{formatCompact(liveMtd.budget)}</b> ({formatPercent(liveMtd.ach)})
+              </span>
+            )}
+            <span>
+              GP: <b className="pos">{formatCompact(liveMtd.gp)} ({formatPercent(liveMtd.gpPct)})</b>
+            </span>
+            <span>
+              Returns: <b className="neg">{formatCompact(liveMtd.retAbs)} ({formatPercent(liveMtd.retPct)})</b>
+            </span>
+            {Number.isFinite(liveMtd.yoy) && (
+              <span>
+                YoY: <b><SignedPercent value={liveMtd.yoy} /></b>
+              </span>
+            )}
           </div>
         </div>
-        <KpiGrid items={activeKpiBlock.items} />
+      )}
+
+      <KpiGrid items={periodKpis} />
+
+      <div className="grid">
+        <div className="card">
+          <h3>Net sales by month — 3-year comparison</h3>
+          <div className="chips" role="group" aria-label="Year legend filter">
+            <button
+              type="button"
+              className={`preset-btn ${allYearsSelected ? "on" : ""}`}
+              onClick={() => setSelectedYears([...h.years])}
+            >
+              All
+            </button>
+            {[...h.years].reverse().map((y) => {
+              const on = selectedYears.includes(y);
+              const color = yearColor(y);
+              const total = yearTotals.get(y) ?? 0;
+              return (
+                <button
+                  key={y}
+                  type="button"
+                  className="chip"
+                  onClick={() => toggleYear(y)}
+                  style={{
+                    borderColor: color,
+                    background: on ? color : "#fff",
+                    color: on ? "#fff" : color,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                  }}
+                >
+                  {y} ({formatCompact(total)})
+                </button>
+              );
+            })}
+            <span style={{ flex: 1 }} />
+            <button type="button" className={`b ${yMode === "bar" ? "on" : ""}`} onClick={() => setYMode("bar")}>
+              Bars
+            </button>
+            <button type="button" className={`b ${yMode === "line" ? "on" : ""}`} onClick={() => setYMode("line")}>
+              Line
+            </button>
+          </div>
+          <ChartCanvas type={yMode} data={yoyChartData} options={OVERVIEW_YOY_OPTIONS} />
+        </div>
+
+        <div className="card">
+          <h3>Net sales by channel</h3>
+          <ChartCanvas type="bar" data={channelChartData} options={OVERVIEW_CHANNEL_OPTIONS} />
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>Net sales by month — 3-year comparison</h3>
-        <div className="chips" role="group" aria-label="Year legend filter">
-          <button
-            type="button"
-            className={`preset-btn ${allYearsSelected ? "on" : ""}`}
-            onClick={() => setSelectedYears([...h.years])}
-          >
-            All {h.years.length} years
-          </button>
-          {[...h.years].reverse().map((y) => {
-            const on = selectedYears.includes(y);
-            const color = yearColor(y);
-            const total = yearTotals.get(y) ?? 0;
-            return (
-              <button
-                key={y}
-                type="button"
-                className="chip"
-                onClick={() => toggleYear(y)}
-                style={{
-                  borderColor: color,
-                  background: on ? color : "#fff",
-                  color: on ? "#fff" : color,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 2,
-                    background: on ? "#fff" : color,
-                    display: "inline-block",
-                  }}
-                />
-                {y} ({formatCompact(total)})
-              </button>
-            );
-          })}
-          <span style={{ flex: 1 }} />
-          <button type="button" className={`b ${yMode === "bar" ? "on" : ""}`} onClick={() => setYMode("bar")}>
-            Bars
-          </button>
-          <button type="button" className={`b ${yMode === "line" ? "on" : ""}`} onClick={() => setYMode("line")}>
-            Line
-          </button>
-          <span className="note" style={{ margin: 0 }}>
-            Click a legend pill to filter years.
-          </span>
+        <div className="v2td-card-head">
+          <h3>
+            Monthly sales &amp; margin statement
+            <span className="note" style={{ fontWeight: 400, marginLeft: 8 }}>
+              {stmtMonths.length > 0
+                ? `${h.lab(stmtMonths[0])} – ${h.lab(stmtMonths[stmtMonths.length - 1])}`
+                : ""}{" "}
+              · {stmtMode === "qar" ? "Amounts in QAR" : "Common-size (% of monthly net sales)"}
+            </span>
+          </h3>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button
+              type="button"
+              className={`b ${stmtMode === "qar" ? "on" : ""}`}
+              onClick={() => setStmtMode("qar")}
+            >
+              QAR
+            </button>
+            <button
+              type="button"
+              className={`b ${stmtMode === "pct" ? "on" : ""}`}
+              onClick={() => setStmtMode("pct")}
+            >
+              % of sales
+            </button>
+          </div>
         </div>
-        <ChartCanvas type={yMode} data={yoyChartData} tall options={OVERVIEW_YOY_OPTIONS} />
+        <div className="tw">
+          <table className="v2td-cfo">
+            <thead>
+              <tr>
+                <th className="l">Line item</th>
+                {stmtMonths.map((m) => (
+                  <th key={m}>{h.lab(m)}</th>
+                ))}
+                <th>Total</th>
+                <th>% Sales</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="v2td-sec-row">
+                <td className="l" colSpan={stmtMonths.length + 3}>
+                  Revenue &amp; Returns
+                </td>
+              </tr>
+              <tr>
+                <td className="l">
+                  <button
+                    type="button"
+                    className="v2td-inline-toggle"
+                    onClick={() => setShowOps((v) => !v)}
+                  >
+                    <span className="v2td-tree-arrow" aria-hidden="true">
+                      {showOps ? "▾" : "▸"}
+                    </span>
+                    Net sales
+                  </button>
+                </td>
+                {stmtMonths.map((m) => {
+                  const a = monthMap.get(m);
+                  const v = a?.n ?? 0;
+                  return <td key={m}>{fmtStmtCell(v, v)}</td>;
+                })}
+                <td>{fmtStmtCell(stmtTotals.net, stmtTotals.net)}</td>
+                <td style={{ color: "var(--mut)" }}>{stmtTotals.net > 0 ? "100.0%" : "–"}</td>
+              </tr>
+              {showOps &&
+                breakdowns.op.rows.map((opRow) => {
+                  const rowTot = stmtMonths.reduce((acc, m) => acc + (opMonthMap.get(`${opRow.k}:${m}`) ?? 0), 0);
+                  return (
+                    <tr key={opRow.k}>
+                      <td className="l" style={{ paddingLeft: 24, color: "var(--mut)" }}>
+                        {opRow.label}
+                      </td>
+                      {stmtMonths.map((m) => {
+                        const v = opMonthMap.get(`${opRow.k}:${m}`) ?? 0;
+                        const ms = monthMap.get(m)?.n ?? 0;
+                        return <td key={m}>{fmtStmtCell(v, ms)}</td>;
+                      })}
+                      <td>{fmtStmtCell(rowTot, stmtTotals.net)}</td>
+                      <td style={{ color: "var(--mut)" }}>
+                        {stmtTotals.net > 0 ? `${((rowTot / stmtTotals.net) * 100).toFixed(1)}%` : "–"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              <tr>
+                <td className="l">Returns (Damaged + Expired)</td>
+                {stmtMonths.map((m) => {
+                  const a = monthMap.get(m);
+                  const v = a && h.retMonths.has(m) ? a.r : 0;
+                  return (
+                    <td key={m} className={v < 0 ? "neg" : undefined}>
+                      {h.retMonths.has(m) ? fmtStmtCell(v, a?.n ?? 0) : "–"}
+                    </td>
+                  );
+                })}
+                <td className={stmtTotals.ret < 0 ? "neg" : undefined}>
+                  {fmtStmtCell(stmtTotals.ret, stmtTotals.net)}
+                </td>
+                <td style={{ color: "var(--mut)" }}>
+                  {stmtTotals.net > 0 ? `${((stmtTotals.retAbs / stmtTotals.net) * 100).toFixed(1)}%` : "–"}
+                </td>
+              </tr>
+              <tr className="v2td-ratio-row">
+                <td className="l">Return % of gross</td>
+                {stmtMonths.map((m) => {
+                  const a = monthMap.get(m);
+                  const p = a && h.retMonths.has(m) ? returnPct(a) : Number.NaN;
+                  return <td key={m}>{Number.isFinite(p) ? formatPercent(p) : "–"}</td>;
+                })}
+                <td>{Number.isFinite(stmtTotals.retPct) ? formatPercent(stmtTotals.retPct) : "–"}</td>
+                <td>–</td>
+              </tr>
+              <tr className="v2td-sec-row">
+                <td className="l" colSpan={stmtMonths.length + 3}>
+                  Cost &amp; Gross Margin
+                </td>
+              </tr>
+              <tr>
+                <td className="l">Cost of sales</td>
+                {stmtMonths.map((m) => {
+                  const a = monthMap.get(m);
+                  const v = a ? -a.c : 0;
+                  return (
+                    <td key={m} className={v < 0 ? "neg" : undefined}>
+                      {fmtStmtCell(v, a?.n ?? 0)}
+                    </td>
+                  );
+                })}
+                <td className={stmtTotals.cost > 0 ? "neg" : undefined}>
+                  {fmtStmtCell(-stmtTotals.cost, stmtTotals.net)}
+                </td>
+                <td style={{ color: "var(--mut)" }}>
+                  {stmtTotals.net > 0 ? `${((stmtTotals.cost / stmtTotals.net) * 100).toFixed(1)}%` : "–"}
+                </td>
+              </tr>
+              <tr className="v2td-final-row">
+                <td className="l">Gross profit</td>
+                {stmtMonths.map((m) => {
+                  const a = monthMap.get(m);
+                  const v = a ? a.n - a.c : 0;
+                  return (
+                    <td key={m} className={v < 0 ? "neg" : v > 0 ? "pos" : undefined}>
+                      {fmtStmtCell(v, a?.n ?? 0)}
+                    </td>
+                  );
+                })}
+                <td className={stmtTotals.gp < 0 ? "neg" : "pos"}>
+                  {fmtStmtCell(stmtTotals.gp, stmtTotals.net)}
+                </td>
+                <td style={{ color: "var(--mut)" }}>
+                  {Number.isFinite(stmtTotals.gpPct) ? formatPercent(stmtTotals.gpPct) : "–"}
+                </td>
+              </tr>
+              <tr className="v2td-ratio-row">
+                <td className="l">Gross margin %</td>
+                {stmtMonths.map((m) => {
+                  const a = monthMap.get(m);
+                  const p = a ? grossMarginPct(a) : Number.NaN;
+                  return <td key={m}>{Number.isFinite(p) ? formatPercent(p) : "–"}</td>;
+                })}
+                <td>{Number.isFinite(stmtTotals.gpPct) ? formatPercent(stmtTotals.gpPct) : "–"}</td>
+                <td>–</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="grid">
@@ -767,17 +956,8 @@ export function OverviewTab({
           <DataTable columns={breakdownCols(breakdowns.op.totalNet)} rows={breakdowns.op.rows} rowKey={(r) => String(r.k)} searchable={false} defaultSortCol={1} />
           <h3 style={{ marginTop: 14 }}>By item type</h3>
           <DataTable columns={breakdownCols(breakdowns.it.totalNet)} rows={breakdowns.it.rows} rowKey={(r) => String(r.k)} searchable={false} defaultSortCol={1} />
-        </div>
-      </div>
-
-      <div className="grid">
-        <div className="card">
-          <h3>By sale type</h3>
+          <h3 style={{ marginTop: 14 }}>By sale type</h3>
           <DataTable columns={breakdownCols(breakdowns.st.totalNet)} rows={breakdowns.st.rows} rowKey={(r) => String(r.k)} searchable={false} defaultSortCol={1} />
-        </div>
-        <div className="card">
-          <h3>Net sales by channel</h3>
-          <ChartCanvas type="bar" data={channelChartData} options={OVERVIEW_CHANNEL_OPTIONS} />
         </div>
       </div>
     </div>

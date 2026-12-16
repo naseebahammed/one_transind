@@ -161,6 +161,13 @@ function warmBundleForTab(tab: TabId) {
   }
 }
 
+function defaultPeriodBounds(months: string[], years: string[]): { from: number; to: number } {
+  const to = Math.max(0, months.length - 1);
+  const latestYear = years[years.length - 1];
+  const ytdFrom = latestYear ? months.findIndex((m) => m.startsWith(`${latestYear}-`)) : -1;
+  return { from: ytdFrom >= 0 ? ytdFrom : 0, to };
+}
+
 export function TradingDistribution() {
   const [loaded, setLoaded] = useState<Partial<DataTypeMap>>({});
   const [error, setError] = useState<string>("");
@@ -261,10 +268,11 @@ export function TradingDistribution() {
           if (key === "salesCore" && !rangeInitializedRef.current) {
             rangeInitializedRef.current = true;
             const core = value as SalesCoreData;
+            const bounds = defaultPeriodBounds(core.months, core.years);
             setFilters((prev) => ({
               ...prev,
-              from: 0,
-              to: Math.max(0, core.months.length - 1),
+              from: bounds.from,
+              to: bounds.to,
             }));
           }
         })
@@ -282,9 +290,10 @@ export function TradingDistribution() {
 
   function resetFilters() {
     if (!sales) return;
+    const bounds = defaultPeriodBounds(sales.months, sales.years);
     setFilters({
-      from: 0,
-      to: Math.max(0, sales.months.length - 1),
+      from: bounds.from,
+      to: bounds.to,
       op: -1,
       ch: -1,
       st: -1,
